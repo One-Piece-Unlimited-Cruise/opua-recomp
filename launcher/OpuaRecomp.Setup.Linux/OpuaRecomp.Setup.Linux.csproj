@@ -6,9 +6,9 @@
     <Nullable>enable</Nullable>
     <AssemblyName>opua-recomp-setup</AssemblyName>
     <RootNamespace>OpuaRecomp.Setup.Linux</RootNamespace>
-    <Authors>One Piece: Unlimited Recompilation Adventure contributors</Authors>
-    <Product>One Piece: Unlimited Recompilation Adventure</Product>
-    <Description>Command-line installer and launcher for One Piece: Unlimited Recompilation Adventure on Linux and macOS</Description>
+    <Authors>One Piece: Recompiled Adventure contributors</Authors>
+    <Product>One Piece: Recompiled Adventure</Product>
+    <Description>Command-line installer and launcher for One Piece: Recompiled Adventure on Linux and macOS</Description>
     <DebugType>embedded</DebugType>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <InvariantGlobalization>true</InvariantGlobalization>

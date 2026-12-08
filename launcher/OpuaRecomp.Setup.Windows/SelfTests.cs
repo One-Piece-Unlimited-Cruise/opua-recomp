@@ -1952,13 +1952,13 @@ internal static class SelfTests
             if (!SysconfSeed.ResolveNandRoot(install).Equals(custom, StringComparison.OrdinalIgnoreCase))
                 throw new Exception("Config.toml nand_root was not honoured.");
 
-            // An ordinary installation uses the NAND every episode shares (unless the user's own Config.toml sets one).
+            // An ordinary installation uses the game's own managed NAND (unless the user's own Config.toml sets one).
             var userConfig = RuntimeConfiguration.ApplicationDataConfigPath;
             if (RuntimeConfiguration.GetResolvedPath(userConfig, "nand_root") is null &&
                 !SysconfSeed.ResolveNandRoot(
                     Path.Combine(Path.GetTempPath(), "opua-not-portable-" + Guid.NewGuid().ToString("N"))).Equals(
-                    RuntimeConfiguration.SharedNandRoot, StringComparison.OrdinalIgnoreCase))
-                throw new Exception("An ordinary installation's NAND is not the shared one.");
+                    RuntimeConfiguration.ManagedNandRoot, StringComparison.OrdinalIgnoreCase))
+                throw new Exception("An ordinary installation's NAND is not the game's own managed NAND.");
         }
         finally
         {
@@ -1969,20 +1969,16 @@ internal static class SelfTests
     /// <summary>The names the runtime hard-codes (runtime/include/runtime_config.h) and the setup must agree on.</summary>
     private static void TestProductNames()
     {
-        if (ProductNames.FileSystemName != "One Piece Unlimited Recompilation Adventure")
+        if (ProductNames.FileSystemName != "One Piece Recompiled Adventure")
             throw new Exception("The file-system name differs from the runtime's kApplicationDirectoryName.");
         if (!RuntimeConfiguration.ApplicationDataConfigPath.EndsWith(
                 Path.Combine(ProductNames.FileSystemName, RuntimeConfiguration.ConfigFileName), StringComparison.Ordinal))
             throw new Exception("The per-user Config.toml is not in the runtime's application data directory.");
-        // runtime_config.h kSharedDataDirectoryName: the NAND both episodes use, beside the per-episode folders.
-        if (ProductNames.SharedFileSystemName != "One Piece Unlimited Recompilation")
-            throw new Exception("The shared folder name differs from the runtime's kSharedDataDirectoryName.");
+        // nand_path.h ManagedNandRootPath: the NAND lives in the game's own folder, beside Config.toml.
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        if (!RuntimeConfiguration.SharedNandRoot.Equals(
-                Path.Combine(localAppData, "One Piece Unlimited Recompilation", "NAND"), StringComparison.Ordinal) ||
-            !RuntimeConfiguration.LegacyNandRoot.Equals(
+        if (!RuntimeConfiguration.ManagedNandRoot.Equals(
                 Path.Combine(localAppData, ProductNames.FileSystemName, "NAND"), StringComparison.Ordinal))
-            throw new Exception("The managed NAND is not the shared one (or the old per-episode one moved).");
+            throw new Exception("The managed NAND is not in the game's own per-user folder.");
         if (PortableRoot.MarkerFileName != "portable.txt" || PortableRoot.UserDataDirectoryName != "UserData" ||
             PortableRoot.MaximumSearchDepth != 4)
             throw new Exception("The portable layout differs from the runtime's.");

@@ -1,4 +1,4 @@
-# Contributing to One Piece: Unlimited Recompilation Adventure
+# Contributing to One Piece: Recompiled Adventure
 
 Thanks for wanting to help. A few ground rules.
 

@@ -4,7 +4,7 @@ namespace RuntimeProduct {
 
 const Descriptor& Active() noexcept {
     static constexpr Descriptor descriptor{
-        "One Piece: Unlimited Recompilation Adventure",
+        "One Piece: Recompiled Adventure",
     };
     return descriptor;
 }

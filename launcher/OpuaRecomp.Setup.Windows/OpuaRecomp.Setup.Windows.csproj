@@ -7,9 +7,9 @@
     <AssemblyName>opua-recomp-setup</AssemblyName>
     <RootNamespace>OpuaRecomp.Setup.Windows</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Authors>One Piece: Unlimited Recompilation Adventure contributors</Authors>
-    <Product>One Piece: Unlimited Recompilation Adventure</Product>
-    <Description>Setup and launcher for One Piece: Unlimited Recompilation Adventure</Description>
+    <Authors>One Piece: Recompiled Adventure contributors</Authors>
+    <Product>One Piece: Recompiled Adventure</Product>
+    <Description>Setup and launcher for One Piece: Recompiled Adventure</Description>
     <DebugType>embedded</DebugType>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>

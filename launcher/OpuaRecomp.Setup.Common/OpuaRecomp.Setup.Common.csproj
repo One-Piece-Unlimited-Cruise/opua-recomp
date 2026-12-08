@@ -5,8 +5,8 @@
     <Nullable>enable</Nullable>
     <RootNamespace>OpuaRecomp.Setup.Common</RootNamespace>
     <AssemblyName>OpuaRecomp.Setup.Common</AssemblyName>
-    <Authors>One Piece: Unlimited Recompilation Adventure contributors</Authors>
-    <Product>One Piece: Unlimited Recompilation Adventure</Product>
+    <Authors>One Piece: Recompiled Adventure contributors</Authors>
+    <Product>One Piece: Recompiled Adventure</Product>
     <Description>Shared logic (disc tool, runtime configuration, icon, SYSCONF, progress) used by the Windows and Linux/macOS setup hosts</Description>
     <DebugType>embedded</DebugType>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

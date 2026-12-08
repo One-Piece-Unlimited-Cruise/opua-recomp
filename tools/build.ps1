@@ -1,4 +1,4 @@
-# One Piece: Unlimited Recompilation: static recompilation pipeline (default project opua = One Piece Unlimited Adventure, NTSC-U RIPEAF).
+# One Piece: Recompiled Adventure: static recompilation pipeline (default project opua = One Piece Unlimited Adventure, NTSC-U RIPEAF).
 #   powershell -File tools/build.ps1 [-Stage all|map|rebind|translate|configure|compile] [-Jobs N] [-Project opua]
 # Stages (each one reruns the ones after it with -Stage all):
 #   map        projects/<Project>/MAP.txt from Ghidra names + Dolphin SDK signatures (tools/build-function-map.mjs)

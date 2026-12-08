@@ -196,7 +196,7 @@ unzip -oq "$ninja_archive" -d "$work/bin"
 chmod +x "$work/bin/ninja"
 
 cat > "$work/LICENSE.txt" <<EOF
-Portable build tools bundled by the One Piece: Unlimited Recompilation Adventure setup
+Portable build tools bundled by the One Piece: Recompiled Adventure setup
 
 clang/lld/llvm-ar $llvm_version (slim build of llvmorg-$llvm_version for Linux/$arch, see SLIM-LLVM.txt)
   https://github.com/llvm/llvm-project/releases/tag/llvmorg-$llvm_version

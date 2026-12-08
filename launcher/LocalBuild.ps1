@@ -18,7 +18,7 @@ param(
     [ValidateSet('v2', 'v3')] [string]$X86CpuProfile = 'v3'
 )
 
-# Translates the user's own main.dol and compiles One Piece: Unlimited Recompilation Adventure with
+# Translates the user's own main.dol and compiles One Piece: Recompiled Adventure with
 # the bundled toolchain. Run by the installed setup host (LocalBuildService.cs) against a
 # BuildWorkspace / Toolkit pair:
 #   BuildWorkspace\runtime, third_party\aurora, projects\opua\recomp.yml (inputs.dol.path =
@@ -267,7 +267,7 @@ try {
                 ConvertTo-Json | Set-Content -LiteralPath $toolchainProvenance -Encoding UTF8
         }
         Invoke-Checked $cmake @('--build', $build, '--target', $productTarget, '--parallel', $globalJobs) `
-            'Compiling One Piece: Unlimited Recompilation Adventure locally' -StepId 'compile'
+            'Compiling One Piece: Recompiled Adventure locally' -StepId 'compile'
 
         # Hashed once here; the published product records the same digests.
         $dolSha = Get-OpucFileSha256 (Join-Path $assets 'main.dol')

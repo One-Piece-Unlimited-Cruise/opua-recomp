@@ -1,4 +1,4 @@
-# One Piece: Unlimited Recompilation Adventure
+# One Piece: Recompiled Adventure
 
 <p align="center">
   <img alt="Windows 10 / 11, x64" src="https://img.shields.io/badge/Windows-10%20%2F%2011%20%C2%B7%20x64-0078D4">
@@ -32,11 +32,9 @@ There is no emulator in the loop, no interpreter, no JIT and no PowerPC code at 
 (OSInit, IOS, SYSCONF, DVD) natively.
 
 **Saves to a host folder.** The NAND is a directory on disk. On first boot the game creates a new save (banner, system
-and user files). An installed game keeps it in the NAND both One Piece: Unlimited Recompilation episodes share
-(`%LOCALAPPDATA%\One Piece Unlimited Recompilation\NAND`; `~/.local/share/...` on Linux, `~/Library/Application
-Support/...` on macOS), as the games would share one Wii.
-Config.toml, logs and cache stay in the game's own folder. A NAND of an older version (in the episode's folder) is
-moved into the shared one at the first start and kept as `NAND.migrated`.
+and user files). An installed game keeps it in its own folder, beside Config.toml, logs and cache
+(`%LOCALAPPDATA%\One Piece Recompiled Adventure\NAND`; `~/.local/share/...` on Linux, `~/Library/Application
+Support/...` on macOS).
 
 **Keyboard, mouse and gamepad.** A virtual Wii Remote + Nunchuk is driven from the keyboard and mouse, or from the first
 SDL gamepad. The layouts are fixed:
@@ -187,7 +185,7 @@ Bundled third-party components and their licenses are listed in [`THIRD-PARTY-NO
 
 ## License
 
-One Piece: Unlimited Recompilation Adventure is free software: you can redistribute it and/or modify it under the terms
+One Piece: Recompiled Adventure is free software: you can redistribute it and/or modify it under the terms
 of the [GNU General Public License, version 3](LICENSE) as published by the Free Software Foundation.
 
 It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of

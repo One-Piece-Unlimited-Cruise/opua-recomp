@@ -1,4 +1,4 @@
-// Builds the product icon of One Piece: Unlimited Recompilation Adventure from the user's own disc dump.
+// Builds the product icon of One Piece: Recompiled Adventure from the user's own disc dump.
 //   node tools/make-icon.mjs [--dvd <DATA root>] [--out <dir>] [--frame 1|2]
 // Source: memcard/banner.tpl, the game's Wii save banner. TPL image 0 is the 192x64 banner, images 1 and 2
 // are the 48x48 RGB5A3 save icon frames (the save shows image 1 for six of its eight frames; vault entities/save-data).

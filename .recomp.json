@@ -3,7 +3,7 @@
   "game": "One Piece: Unlimited Adventure",
   "system": "Wii",
   "type": "recomp",
-  "project": "One Piece: Unlimited Recompilation Adventure",
+  "project": "One Piece: Recompiled Adventure",
   "status": "in-development",
   "targets": ["Windows"],
   "approach": "Static recompilation of the PowerPC main.dol to C++ with a translator and an HLE runtime; no emulator, interpreter, or JIT at runtime.",

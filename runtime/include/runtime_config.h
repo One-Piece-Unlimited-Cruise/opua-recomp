@@ -104,12 +104,8 @@ inline std::filesystem::path PathFromUtf8(std::string_view text) {
 }
 
 inline constexpr const char* kConfigFileName = "Config.toml";
-inline constexpr const char* kApplicationDirectoryName = "One Piece Unlimited Recompilation Adventure";
-// The per-user folder every One Piece Unlimited Recompilation episode shares. Only the managed NAND lives
-// there (nand_path.h), so one game finds the other's save on the same NAND, as on a real Wii (the second
-// game reads /title/00010000/524f5550/data/share for its save takeover). Config.toml, Logs and Cache stay in
-// the per-episode kApplicationDirectoryName folder: Config.toml holds the episode's own [paths] dvd_root.
-inline constexpr const char* kSharedDataDirectoryName = "One Piece Unlimited Recompilation";
+// The per-user folder of this game: Config.toml, the managed NAND (nand_path.h), Logs and Cache all live in it.
+inline constexpr const char* kApplicationDirectoryName = "One Piece Recompiled Adventure";
 
 // Portable layout. A directory holding kPortableMarkerFileName is a portable root; every piece of
 // runtime user state (Config.toml, NAND, Cache, Logs) lives in <root>/UserData instead of
@@ -261,15 +257,6 @@ inline std::filesystem::path ApplicationDataDirectory() {
     return PerUserDataDirectory(kApplicationDirectoryName);
 }
 
-// Where the managed NAND lives: the episodes' shared per-user folder, or the portable UserData
-// directory (a portable installation keeps all of its state beside itself).
-inline std::filesystem::path SharedDataDirectory() {
-    if (const auto& portableRoot = PortableRootDirectory()) {
-        return *portableRoot / kPortableUserDataDirectoryName;
-    }
-    return PerUserDataDirectory(kSharedDataDirectoryName);
-}
-
 inline std::filesystem::path ResolveConfigPath() {
     return ApplicationDataDirectory() / kConfigFileName;
 }
@@ -289,7 +276,7 @@ inline void EnsureConfigFile() {
     }
 
     std::ostringstream output;
-    output << "# One Piece: Unlimited Recompilation Adventure user configuration\n"
+    output << "# One Piece: Recompiled Adventure user configuration\n"
               "# Set paths.dvd_root to an extracted One Piece Unlimited Adventure DATA directory.\n\n"
               "[video]\n"
               "widescreen = true\n"

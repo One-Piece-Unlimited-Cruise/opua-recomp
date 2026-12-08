@@ -9,7 +9,7 @@ arch=$(uname -m)
 case "$arch" in arm64|x86_64) ;; *) printf 'opua-recomp-setup: unsupported macOS architecture: %s\n' "$arch" >&2; exit 1 ;; esac
 tools="$resources/tools/$arch"
 # Shared with setup.command, so both entry points reuse one extraction and translation cache.
-workspace="$HOME/Library/Application Support/One Piece Unlimited Recompilation Adventure/BuildWorkspace"
+workspace="$HOME/Library/Application Support/One Piece Recompiled Adventure/BuildWorkspace"
 
 # Only install (and the guided no-argument start, which may install) builds, so only they need the
 # compiler and a writable workspace; --version and launch stay fast. Output goes to stderr because

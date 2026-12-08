@@ -1,4 +1,4 @@
-# Public One Piece: Unlimited Recompilation Adventure product graph.
+# Public One Piece: Recompiled Adventure product graph.
 #
 # The translator owns the translated build graph. Mario Kart's profile-neutral
 # functions are compiled once into opuc_base_shared; only callers whose direct

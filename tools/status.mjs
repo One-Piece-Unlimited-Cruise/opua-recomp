@@ -1,4 +1,4 @@
-// Measures where One Piece: Unlimited Recompilation Adventure stands (--project, default opua) and rewrites the metrics block in STATUS.md.
+// Measures where One Piece: Recompiled Adventure stands (--project, default opua) and rewrites the metrics block in STATUS.md.
 //   node tools/status.mjs [--json] [--no-write]
 // Every number comes from a file the pipeline wrote, so two sessions reading this agree on the state.
 import fs from 'node:fs';

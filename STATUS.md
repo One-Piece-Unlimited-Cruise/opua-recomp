@@ -1,4 +1,4 @@
-# One Piece: Unlimited Recompilation Adventure: status
+# One Piece: Recompiled Adventure: status
 
 The hand-off between sessions. Read this first; update it last. One iteration of the loop is described in
 [LOOP.md](LOOP.md). Measured numbers live in the metrics block below (rewritten by `node programs/Recomp/tools/status.mjs`).
@@ -86,8 +86,8 @@ the island (camp tutorial). Not yet checked: loading a saved record (M7), battle
 - The save banner is `memcard/banner.tpl` (the only file in `memcard/`); `tools/make-icon.mjs` reads it.
 - `tools/build.ps1` passes `0x8000403C` to `translate-recursive`; OPUA's entry point is the same address.
 - The runtime still reads the UC1 save path `/title/00010000/524f5550/data/share` for UC2's save takeover
-  (`runtime/include/runtime_config.h`) and shares the NAND folder `One Piece Unlimited Recompilation\NAND` with the
-  episodes. OPUA does not read the UC1 save; the shared NAND folder is harmless because the title ids differ.
+  (`runtime/include/runtime_config.h`). OPUA does not read the UC1 save. The managed NAND is the game's own
+  (`One Piece Recompiled Adventure\NAND`), not the folder the Unlimited Cruise recompilations share.
 - `runtime/src/hle/storage/dvd.cpp`, `nand_fs.cpp` and `runtime/src/hle/wc24/` comments describe UC2 behaviour
   (`memcard/data_comment_ep2.*.bin`, `/tmp` listing). Recheck each on OPUA.
 - SDK globals, layouts and the 2006/2007 SDK differences: vault `entities/main-dol-layout` (SDK functions, globals and

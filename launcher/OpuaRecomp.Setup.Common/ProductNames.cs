@@ -7,14 +7,9 @@ namespace OpuaRecomp.Setup.Common;
 /// </summary>
 public static class ProductNames
 {
-    public const string DisplayName = "One Piece: Unlimited Recompilation Adventure";
-    public const string FileSystemName = "One Piece Unlimited Recompilation Adventure";
+    public const string DisplayName = "One Piece: Recompiled Adventure";
+    public const string FileSystemName = "One Piece Recompiled Adventure";
 
-    /// <summary>
-    /// The per-user folder every One Piece Unlimited Recompilation episode shares for its managed NAND (the runtime's
-    /// <c>kSharedDataDirectoryName</c>), so one game finds the other's save. Config.toml stays in <see cref="FileSystemName"/>.
-    /// </summary>
-    public const string SharedFileSystemName = "One Piece Unlimited Recompilation";
     public const string TechnicalId = "opua-recomp";
 
     /// <summary>The translated game executable without extension (CMake target <c>opua_recomp</c>).</summary>

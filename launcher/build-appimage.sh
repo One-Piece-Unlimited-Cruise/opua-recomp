@@ -252,7 +252,7 @@ for argument in "$@"; do
     case "$argument" in --version|--help|-h) exec "$SETUP" "$@" ;; esac
 done
 # The runtime's own per-user directory (kApplicationDirectoryName); the setup keeps its state there.
-DATA="${XDG_DATA_HOME:-$HOME/.local/share}/One Piece Unlimited Recompilation Adventure"
+DATA="${XDG_DATA_HOME:-$HOME/.local/share}/One Piece Recompiled Adventure"
 CACHE="$DATA/workspace"
 mkdir -p "$CACHE"
 # The payload (toolchain, precompiled package, translator, nodtool, workspace sources) is unpacked once
@@ -294,7 +294,7 @@ echo "Writing desktop entry and icon..."
 cat > "$appdir/opua-recomp-setup.desktop" <<'DESKTOP'
 [Desktop Entry]
 Type=Application
-Name=One Piece: Unlimited Recompilation Adventure Setup
+Name=One Piece: Recompiled Adventure Setup
 Comment=Build and launch One Piece Unlimited Adventure natively from your own disc
 Exec=AppRun
 Icon=opua-recomp-setup

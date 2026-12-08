@@ -1,4 +1,4 @@
-# One Piece: Unlimited Recompilation Adventure: one loop iteration
+# One Piece: Recompiled Adventure: one loop iteration
 
 The recompilation is driven by repeated iterations of this protocol, by the main session (`/loop` with this
 file as the prompt, or a Ralph loop) and by `opua-recomp` worker agents for scoped sub-tasks. Each iteration
@@ -14,7 +14,7 @@ candidate only, never evidence for OPUA until confirmed in Ghidra project `opua`
 In a Claude Code session in this repo (Ghidra running with project `opua`):
 
 ```text
-/loop Run one iteration of programs/Recomp/LOOP.md for One Piece: Unlimited Recompilation Adventure.
+/loop Run one iteration of programs/Recomp/LOOP.md for One Piece: Recompiled Adventure.
 ```
 
 `/loop` without an interval lets each iteration pace the next one. A Ralph loop (`/ralph-loop`) with the same

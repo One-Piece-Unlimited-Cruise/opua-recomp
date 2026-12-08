@@ -6,8 +6,8 @@
     <Nullable>enable</Nullable>
     <RootNamespace>OpuaRecomp.Setup.Common.Cli</RootNamespace>
     <AssemblyName>OpuaRecomp.Setup.Common.Cli</AssemblyName>
-    <Authors>One Piece: Unlimited Recompilation Adventure contributors</Authors>
-    <Product>One Piece: Unlimited Recompilation Adventure</Product>
+    <Authors>One Piece: Recompiled Adventure contributors</Authors>
+    <Product>One Piece: Recompiled Adventure</Product>
     <Description>Packaging-time helper: resolves (downloading if needed) the nodtool binary bundled by build-appimage.sh and Build-Installer.ps1</Description>
     <DebugType>embedded</DebugType>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

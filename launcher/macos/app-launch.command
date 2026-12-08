@@ -1,5 +1,5 @@
 #!/bin/bash
-# Entry point of "One Piece Unlimited Recompilation Adventure Setup.app" (Contents/MacOS/OpuaRecompSetup
+# Entry point of "One Piece Recompiled Adventure Setup.app" (Contents/MacOS/OpuaRecompSetup
 # opens it in Terminal). The app carries the setup as Resources/bundle.tar.xz, the same xz bundle that
 # follows setup-run-header.sh in opua-recomp-setup-macos.run: pkgbuild's own payload compression is
 # much weaker. It is unpacked once per version into the same Application Support folder the .run uses,
@@ -9,7 +9,7 @@ resources=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 version=$(<"$resources/bundle-version")
 [[ -n "$version" && "$version" != */* ]] || { printf 'opua-recomp-setup: the app bundle has no valid version\n' >&2; exit 1; }
 
-setup_root="$HOME/Library/Application Support/One Piece Unlimited Recompilation Adventure/Setup"
+setup_root="$HOME/Library/Application Support/One Piece Recompiled Adventure/Setup"
 bundle="$setup_root/$version"
 if [[ ! -x "$bundle/opua-recomp-setup" || ! -x "$bundle/setup.command" ]]; then
     mkdir -p "$setup_root"

@@ -30,15 +30,10 @@ public static class RuntimeConfiguration
         ProductNames.FileSystemName, ConfigFileName);
 
     /// <summary>
-    /// The managed NAND of an ordinary (non-portable) installation: shared by every episode, beside the per-episode
-    /// folder (the runtime's <c>RuntimeNandPath::ManagedNandRootPath</c>).
+    /// The managed NAND of an ordinary (non-portable) installation: the NAND directory in the game's own per-user
+    /// folder, beside Config.toml (the runtime's <c>ManagedNandRootPath</c>, runtime/include/nand_path.h).
     /// </summary>
-    public static string SharedNandRoot => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        ProductNames.SharedFileSystemName, "NAND");
-
-    /// <summary>The managed NAND before the episodes shared one; the runtime moves it into <see cref="SharedNandRoot"/>.</summary>
-    public static string LegacyNandRoot => Path.Combine(
+    public static string ManagedNandRoot => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         ProductNames.FileSystemName, "NAND");
 
