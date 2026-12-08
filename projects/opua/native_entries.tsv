@@ -1,0 +1,2 @@
+# OPUA-native registrations (no /*mkw:*/ marker) at addresses that are not function starts in MAP.txt. Read by tools/check-bindings.mjs.
+# OPUAADDR<TAB>kind<TAB>note (cite main.dol of RIPEAF)

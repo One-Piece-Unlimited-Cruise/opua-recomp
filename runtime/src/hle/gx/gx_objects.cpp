@@ -667,7 +667,7 @@ GXTexObj* TryGetHostTexObj(uint32_t addr) {
     return nullptr;
 }
 
-void MarkTexObjsDirtyForRange(uint32_t addr, uint32_t size) {
+void MarkTexObjsDirtyForRange(uint32_t addr, uint32_t size, bool keepCurrentFrameCopies) {
     if (size == 0) {
         return;
     }
@@ -676,7 +676,7 @@ void MarkTexObjsDirtyForRange(uint32_t addr, uint32_t size) {
     // commonly fill and flush a newly recycled heap block before constructing
     // its texture object; the flush is the only authoritative indication that
     // an older GPU-only EFB copy at that address is no longer the source.
-    InvalidateEfbCopyDestinationsForRange(addr, size);
+    InvalidateEfbCopyDestinationsForRange(addr, size, keepCurrentFrameCopies);
 
     const uint64_t dirtyStart = CanonicalizeGxMainRamAddress(addr);
     const uint64_t dirtyEnd = dirtyStart + size;
@@ -727,6 +727,22 @@ extern "C" void GxNotifyGuestRamDmaWrite(uint32_t addr, uint32_t size) {
     // Ordered with recorded GX work: retiring EFB copy textures emits aurora commands.
     GxWorker::Run([addr, size] {
         MarkTexObjsDirtyForRange(addr, size);
+        MarkTlutObjsDirtyForRange(addr, size);
+    });
+    GxNotifyDisplayListMemoryWrite(addr, size);
+}
+
+// OPUA's post effects (8009ab70 / 8009bb78) flush most EFB copy destinations right after GXCopyTex 801a5a9c:
+// DCFlushRange 801850d4 at 8009bc28 / 8009bcf4 / 8009bfa4 / 8009afe4 / 8009ba20, and also DCStoreRange 80185104 at
+// 8009bc34 after the 8009bc18 copy. No CPU bytes changed, so retiring the GPU-only copy there made the next GXLoadTexObj decode stale RAM: the coloured noise over
+// every 3D scene. Cache maintenance keeps copies made in the current frame; real writes (DVD DMA, DCZeroRange) and
+// a flush in a later frame (heap reuse) still retire them.
+extern "C" void GxNotifyGuestRamCacheMaintenance(uint32_t addr, uint32_t size) {
+    if (size == 0) {
+        return;
+    }
+    GxWorker::Run([addr, size] {
+        MarkTexObjsDirtyForRange(addr, size, true);
         MarkTlutObjsDirtyForRange(addr, size);
     });
     GxNotifyDisplayListMemoryWrite(addr, size);

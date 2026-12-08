@@ -159,7 +159,35 @@ public:
         ++m_deferredResumeCallbacks;
     }
 
+    // DSPCancelTask only sets bit 2 (cancel) in the task flags (+0x08) (OPUA 801a0f3c); the DSP then stops the task and
+    // mails DSP_DONE, and __DSPHandler calls the task's done callback (+0x30). OPUA's __AXOutQuit (8019dccc, from
+    // AXQuit 8019be08 in the shutdown path 80043e10) cancels __AXDSPTask and then sleeps unconditionally on
+    // r13-0x6248 (8019dd00) until that callback (8019d9d0) wakes it. The HLE never mailed DONE, so AXQuit hung. Deliver
+    // the done callback once from the deferred callback service, after the canceller is asleep, and stop resuming.
+    bool ServiceCancelledTask() {
+        if (g_axTaskPtr == 0 || m_cancelDelivered) {
+            return m_cancelDelivered;
+        }
+        uint32_t flags = 0;
+        if (!Memory::TryRead32(g_axTaskPtr + 0x08u, flags) || (flags & 2u) == 0) {
+            return false;
+        }
+        m_cancelDelivered = true;
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_deferredResumeCallbacks = 0;
+        }
+        Memory::TryWrite32(g_axTaskPtr + 0x00u, 3);  // DSP_TASK_STATE_DONE
+        InvokeAxTaskCallback(0x30u, true);
+        return true;
+    }
+
+    void ResetCancel() { m_cancelDelivered = false; }
+
     void ServiceDeferredCallbacks() {
+        if (ServiceCancelledTask()) {
+            return;
+        }
         while (true) {
             {
                 std::lock_guard<std::mutex> lock(m_mutex);
@@ -1439,6 +1467,7 @@ private:
     uint32_t m_lastCpuMail = 0;
     uint32_t m_compressorPos = 0;
     uint32_t m_deferredResumeCallbacks = 0;
+    bool m_cancelDelivered = false;
     uint32_t m_ucodeCrc = 0;
     PBLayout m_pbLayout = PBLayout::Unknown;
     AXCommandLayout m_commandLayout = AXCommandLayout::Auto;
@@ -1512,13 +1541,14 @@ void InitForAXOut(CpuContext* ctx) {
     Memory::Write32(g_axTaskPtr + 0x34u, kAxRequestCallback);
     // __AXOutInitDSP's ucode length and DSP init/resume vectors, then its two flags.
     (void)ctx;
-    Memory::Write32(g_axTaskPtr + 0x10u, Memory::Read16(MKW_GADDR(806960DC /*mkw:80385804*/)));
-    Memory::Write16(g_axTaskPtr + 0x24u, Memory::Read16(MKW_GADDR(806960D8 /*mkw:80385800*/)));
-    Memory::Write16(g_axTaskPtr + 0x26u, Memory::Read16(MKW_GADDR(806960DA /*mkw:80385802*/)));
+    Memory::Write32(g_axTaskPtr + 0x10u, Memory::Read16(MKW_GADDR(80449284 /*mkw:80385804*/)));
+    Memory::Write16(g_axTaskPtr + 0x24u, Memory::Read16(MKW_GADDR(80449280 /*mkw:80385800*/)));
+    Memory::Write16(g_axTaskPtr + 0x26u, Memory::Read16(MKW_GADDR(80449282 /*mkw:80385802*/)));
     Instance().ConfigureFromTask(g_axTaskPtr);
+    Instance().ResetCancel();
     LinkSingleDspTask(g_axTaskPtr);
-    Memory::Write32(MKW_GADDR(806980B8 /*mkw:80386528*/), 1);
-    Memory::Write32(MKW_GADDR(806980B4 /*mkw:80386524*/), 0);
+    Memory::Write32(MKW_GADDR(8044A808 /*mkw:80386528*/), 1);
+    Memory::Write32(MKW_GADDR(8044A804 /*mkw:80386524*/), 0);
 }
 
 void Stop() {

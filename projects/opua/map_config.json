@@ -1,6 +1,10 @@
 {
   "title": "OPUA NTSC-U (RIPEAF)",
-  "sdkRange": ["TODO", "TODO"],
+  "sdkRanges": [
+    ["80182ad4", "801cab78"],
+    ["802c7e38", "80310054"],
+    ["80322ac4", "8034a120"]
+  ],
   "fixed": {
     "8000403c": "__start",
     "800041a8": "__init_registers",
@@ -9,7 +13,7 @@
     "80004388": "__fill_mem"
   },
   "notes": {
-    "sdkRange": "TODO: first and last address of the RVL SDK span in the RIPEAF main.dol (base.a PPCArch.o PPCMfmsr up to the last KPAD function), read in the opua Ghidra project once dsy_matches.txt exists.",
-    "fixed": "RIPEAF main.dol: __start = DOL entry 8000403c (header 0xE0); __start calls 800041a8 at 8000403c (lis/ori of r1/r2/r13 at 8000421c-80004230 = __init_registers) and 80004238 at 80004054. 80004238, 80004338 and 80004388 start with the same 16 bytes as UC2's __init_data, memcpy and __fill_mem at the same addresses (the .init sections differ only in lis/addi immediates); confirm with the Dolphin signature matches."
+    "sdkRanges": "RIPEAF links the RVL SDK (builds Nov 2006 - May 2007, OS 'Apr 24 2007 11:50:47') in three spans, not one as UC2 does. (1) 80182ad4 PPCMfmsr (7c6000a6 4e800020), first function of base.a PPCArch.o, up to KPAD: KPADInit 801ca570 loads the KPAD version string pointer 80449348 (-> 8038ca38 '<< RVL_SDK - KPAD release build: May 17 2007 >>') at 801ca87c; the last KPAD function 801caafc indexes the KPAD work array 803e3f08 stride 0x524; 801cab78 is a C++ destructor (calls 801cdd04, then 80216af4) and the Aqualead engine follows (ALAarArchive 801cabd0). (2) 802c7e38 THPInit (loads the THP version pointer 80449d10 -> 803a0818 at 802c7e44), WPAD (WPADInit 802ca060 loads 80449d18 -> 803a0860 '<< RVL_SDK - WPAD ...' at 802ca250), WUD, BTE, USB, PAD, SC (SCInit 8030a6ec), NAND, WENC, TPL (TPLBind 8030fdd8, TPLGet 8030feec, 8030ff0c, 8030ffec) up to 80310054, game code. The THP decoder pieces before 802c7e38 are not bound by the runtime and stay outside. (3) 80322ac4 (first homebuttonLib nw4hbm function matched by Dolphin signatures) to the end of text 8034a120: HBM and ARC (ARCInitHandle 8033db5c).",
+    "fixed": "Dolphin signatures on the RIPEAF DOL (dsy_matches.txt) name 800041a8 __init_registers, 80004238 __init_data, 80004338 memcpy, 80004388 __fill_mem; __start = DOL entry 8000403c (header 0xE0)."
   }
 }

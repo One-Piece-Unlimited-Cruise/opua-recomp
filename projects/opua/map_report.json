@@ -1,0 +1,36 @@
+{
+  "sdkRange": [
+    [
+      "80182ad4",
+      "801cab78"
+    ],
+    [
+      "802c7e38",
+      "80310054"
+    ],
+    [
+      "80322ac4",
+      "8034a120"
+    ]
+  ],
+  "starts": 15270,
+  "thunkRunSeeds": 190,
+  "named": 1755,
+  "bySrc": {
+    "pattern": 72,
+    "fixed": 5,
+    "manual": 380,
+    "dsy": 1197,
+    "ghidra": 101
+  },
+  "sdkNamed": 1197,
+  "sdkAmbiguousNames": 47,
+  "dataPointerSeeds": 3089,
+  "codeConstantSeeds": 355,
+  "families": {
+    "_save_fpr_": "801a9650",
+    "_rest_fpr_": "801a969c",
+    "_save_gpr_": "801a96e8",
+    "_rest_gpr_": "801a9734"
+  }
+}

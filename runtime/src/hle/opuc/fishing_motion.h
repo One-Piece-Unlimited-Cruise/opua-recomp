@@ -1,6 +1,7 @@
 // Wii Remote motion for PC fishing, ported from the Play tab (programs/apps/shared/web/input/wiimotion.js and the
 // Simple-input constants of programs/apps/play/web/play/fishing.js). Not in the game: the game reads the remote's
-// accelerometer through WiiMotion (CharaFishing +0x130, vault entities/pad-input "Remote motion"); these timelines
+// accelerometer through WiiMotion (UC2: CharaFishing +0x130; OPUA: WiiMotion::Update 8004b754, the fishing work
+// +0x114 of the update candidate 800519d4); these timelines
 // are what a keyboard / mouse player sends instead of a real swing.
 //
 // Frame: KPAD acc in g. A remote held level, pointing at the screen, reads REST = (0, -1, 0); raising the tip moves
@@ -101,7 +102,8 @@ private:
     bool mouseOn_ = false;
 };
 
-// The part of the game's WiiMotion that the cast reads: the 60-sample |acc| ring and AnalyzeSwing 80025BC8.
+// The part of the game's WiiMotion that the cast reads: the 60-sample |acc| ring and AnalyzeSwing (OPUA 8004ab8c,
+// /*uc2:80025BC8*/; same ring at WiiMotion +0x1224 / +0x1228 and the same EMA in both games).
 class SwingRing {
 public:
     void Sample(const V3& v) { ring_[idx_] = Len(v); idx_ = (idx_ + 1) % 60; }
@@ -157,13 +159,14 @@ inline double SimpleCastPower(double e) {
     }
     return ring.CastPower();
 }
-// CharaFishing::Update state 0: speed = cp * ((0.5 + 1.4286 * max(0, 50 - cp) / 100) * (power - 12) / 15) + 15
-// (cp = rod_prm +4), only for power >= 12.
+// UC2 CharaFishing::Update state 0: speed = cp * ((0.5 + 1.4286 * max(0, 50 - cp) / 100) * (power - 12) / 15) + 15
+// (cp = rod_prm +4), only for power >= 12. OPUA (800519d4) adds 5 instead of 15 (r2-0x771c); not switched here
+// because the UC2 fishing_pc.cpp was not ported to OPUA (removed).
 inline double CastSpeed(double power, double cp) {
     if (power < 12) return 0;
     return cp * ((0.5 + 1.4286 * std::max(0.0, 50 - cp) / 100) * (power - 12) / 15) + 15;
 }
-// The lure flight as the recompilation traced it (OPUC_TRACE_FISHING, Fst 11995, rod power 75, speeds 43-77; vault
+// The lure flight as the UC2 recompilation traced it (OPUC_TRACE_FISHING, Fst 11995, rod power 75, speeds 43-77; vault
 // entities/gathering.md §1l): launched at the cast speed at 45 deg from 2.635 above the feet, each frame the lure
 // moves by its velocity, then the horizontal speed loses 10 / 60^2 and the vertical 49 / 60^2 (constant, no drag
 // factor); it lands when it falls to dy (the water below the feet). Every landing matched within 0.35 m. The Play

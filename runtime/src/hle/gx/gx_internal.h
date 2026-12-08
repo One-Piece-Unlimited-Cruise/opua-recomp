@@ -56,13 +56,13 @@ bool is_offscreen() noexcept;
 }
 
 // --- Constants ---
-const uint32_t kGXDataPtrAddr = MKW_GADDR(8069C138 /*mkw:803886C8*/);
-const uint32_t kDlFifoAddr = MKW_GADDR(80616FC8 /*mkw:80344090*/);
-const uint32_t kDlWritePtrAddr = MKW_GADDR(80616FDC /*mkw:803440A4*/);
-const uint32_t kDlCountAddr = MKW_GADDR(80616FE4 /*mkw:803440AC*/);
+const uint32_t kGXDataPtrAddr = MKW_GADDR(8044E3E0 /*mkw:803886C8*/);
+const uint32_t kDlFifoAddr = MKW_GADDR(803E0608 /*mkw:80344090*/);
+const uint32_t kDlWritePtrAddr = MKW_GADDR(803E061C /*mkw:803440A4*/);
+const uint32_t kDlCountAddr = MKW_GADDR(803E0624 /*mkw:803440AC*/);
 constexpr uint32_t kDlWrapFlagOffset = 0x20;
 constexpr uint32_t kMaxTluts = 20;
-const uint32_t kGxDrawDoneFlagAddr = MKW_GADDR(806981C0 /*mkw:803867D8*/);
+const uint32_t kGxDrawDoneFlagAddr = MKW_GADDR(8044A910 /*mkw:803867D8*/);
 
 // --- External Declarations ---
 extern "C" void GXInitTexObjTlut(GXTexObj* obj, u32 tlut);
@@ -374,11 +374,13 @@ GXTexObj* GetHostTexObj(uint32_t addr);
 GXTexObj* TryGetHostTexObj(uint32_t addr);
 GXTexObj* CreateHostTexObj(uint32_t addr);
 void MarkHostTexObjConstructed(uint32_t addr);
-void MarkTexObjsDirtyForRange(uint32_t addr, uint32_t size);
+// keepCurrentFrameCopies: the range was only cache-maintained (DCFlushRange / DCStoreRange / DCInvalidateRange), not
+// written; an EFB copy made to it during the current frame stays the texture source (see gx_copy.cpp).
+void MarkTexObjsDirtyForRange(uint32_t addr, uint32_t size, bool keepCurrentFrameCopies = false);
 // Invalidates GPU-only GXCopyTex results when guest CPU writes are made visible
 // over their destination. This is the allocation-reuse generation boundary
 // for copy textures; it must be called for every data-cache store/flush range.
-void InvalidateEfbCopyDestinationsForRange(uint32_t addr, uint32_t size);
+void InvalidateEfbCopyDestinationsForRange(uint32_t addr, uint32_t size, bool keepCurrentFrameCopies = false);
 GXTlutObj* CreateHostTlutObj(uint32_t addr);
 void MarkHostTlutObjConstructed(uint32_t addr);
 GXTlutObj* GetHostTlutObj(uint32_t addr);
@@ -388,6 +390,8 @@ void MarkTlutObjsDirtyForRange(uint32_t addr, uint32_t size);
 // lists. extern "C" so HLE modules outside the GX layer can declare it without
 // pulling in this header.
 extern "C" void GxNotifyGuestRamDmaWrite(uint32_t addr, uint32_t size);
+// Data-cache maintenance over a range (flush / store / invalidate): no bytes change, so copies of this frame survive.
+extern "C" void GxNotifyGuestRamCacheMaintenance(uint32_t addr, uint32_t size);
 
 void HleFifoWrite(u32 val, uint32_t sizeBytes);
 void SubmitAttribute(GXAttr attr, float* comps, const VtxAttrFmt& fmt, const u32* rawComps = nullptr);

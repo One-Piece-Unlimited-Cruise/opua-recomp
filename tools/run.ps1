@@ -9,7 +9,7 @@ param(
     [switch] $Shot,          # capture the game window to build/logs/run.png right before the timeout
     [string] $ShotAt = '',   # extra captures at these seconds, e.g. '10,14.5,20' -> build/logs/run_<sec>.png
     [string] $Exe = '',
-    [string] $ConfigExtra = ''   # TOML appended to the generated Config.toml, e.g. "[game]`nfishing_pc_guide = false"
+    [string] $ConfigExtra = ''   # TOML appended to the generated Config.toml, e.g. "[game]`nmouse_camera = false"
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path

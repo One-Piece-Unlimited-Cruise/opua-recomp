@@ -6,6 +6,9 @@
 
 #include <dolphin/gx/GXAurora.h>
 
+#include <set>
+#include <mutex>
+#include <cstdlib>
 #include <algorithm>
 #include <map>
 #include <mutex>
@@ -20,6 +23,8 @@ namespace {
 // rewriting the destination replaces its previous extent.
 std::mutex g_efbCopyDestinationsMutex;
 std::map<uint32_t, uint32_t> g_efbCopyDestinations;
+// GX frame (g_gxFrameCount, bumped by GXCopyDisp) of the latest copy to each destination.
+std::map<uint32_t, int> g_efbCopyFrame;
 uint32_t g_largestEfbCopyDestination = 0;
 
 // How many destinations touch each 64 KiB bucket of guest RAM. Nearly every DCStoreRange misses all
@@ -67,11 +72,12 @@ void RememberEfbCopyDestination(uint32_t addr, uint32_t size) {
     // the only map interval that could overlap instead of walking every copy
     // destination on every DCStoreRange.
     g_largestEfbCopyDestination = std::max(g_largestEfbCopyDestination, size);
+    g_efbCopyFrame[canonical] = g_gxFrameCount;
 }
 
 } // namespace
 
-void InvalidateEfbCopyDestinationsForRange(uint32_t addr, uint32_t size) {
+void InvalidateEfbCopyDestinationsForRange(uint32_t addr, uint32_t size, bool keepCurrentFrameCopies) {
     if (size == 0) {
         return;
     }
@@ -94,7 +100,15 @@ void InvalidateEfbCopyDestinationsForRange(uint32_t addr, uint32_t size) {
                 ++it;
                 continue;
             }
+            if (keepCurrentFrameCopies) {
+                const auto frameIt = g_efbCopyFrame.find(it->first);
+                if (frameIt != g_efbCopyFrame.end() && frameIt->second == g_gxFrameCount) {
+                    ++it;
+                    continue;
+                }
+            }
             retired.push_back(it->first);
+            g_efbCopyFrame.erase(it->first);
             CountEfbCopyBucketsLocked(it->first, it->second, -1);
             it = g_efbCopyDestinations.erase(it);
         }
@@ -115,12 +129,12 @@ extern "C" void GX__SetDispCopySrc_8016f438(uint32_t l, uint32_t t, uint32_t w, 
     GX_DEFER_CALL(GX__SetDispCopySrc_8016f438, l, t, w, h);
     GXSetDispCopySrc((u16)l, (u16)t, (u16)w, (u16)h);
 }
-PPC_NATIVE_OVERRIDE_VOID(802A18A4 /*mkw:8016F438*/, GX__SetDispCopySrc_8016f438, (uint32_t l, uint32_t t, uint32_t w, uint32_t h), (l, t, w, h));
+PPC_NATIVE_OVERRIDE_VOID(801A51EC /*mkw:8016F438*/, GX__SetDispCopySrc_8016f438, (uint32_t l, uint32_t t, uint32_t w, uint32_t h), (l, t, w, h));
 
 extern "C" void GX__SetDispCopyDst_8016f4b8(uint32_t w, uint32_t h) {
     GxWorker::Run([w, h] { GXSetDispCopyDst((u16)w, (u16)h); });
 }
-PPC_NATIVE_OVERRIDE_VOID(802A1924 /*mkw:8016F4B8*/, GX__SetDispCopyDst_8016f4b8, (uint32_t w, uint32_t h), (w, h));
+PPC_NATIVE_OVERRIDE_VOID(801A526C /*mkw:8016F4B8*/, GX__SetDispCopyDst_8016f4b8, (uint32_t w, uint32_t h), (w, h));
 
 // ============================================================================
 // Texture Copy Source/Destination
@@ -131,14 +145,14 @@ extern "C" void GX__SetTexCopySrc_8016f478(uint32_t l, uint32_t t, uint32_t w, u
     g_texCopyState.srcLeft=(u16)l; g_texCopyState.srcTop=(u16)t;
     g_texCopyState.srcWidth=(u16)w; g_texCopyState.srcHeight=(u16)h;
 }
-PPC_NATIVE_OVERRIDE_VOID(802A18E4 /*mkw:8016F478*/, GX__SetTexCopySrc_8016f478, (uint32_t l, uint32_t t, uint32_t w, uint32_t h), (l, t, w, h));
+PPC_NATIVE_OVERRIDE_VOID(801A522C /*mkw:8016F478*/, GX__SetTexCopySrc_8016f478, (uint32_t l, uint32_t t, uint32_t w, uint32_t h), (l, t, w, h));
 
 extern "C" void GX__SetTexCopyDst_8016f4dc(uint32_t w, uint32_t h, uint32_t f, uint32_t m) {
     GxWorker::Run([w, h, f, m] { GXSetTexCopyDst((u16)w, (u16)h, (GXTexFmt)f, (GXBool)m); });
     g_texCopyState.dstWidth=(u16)w; g_texCopyState.dstHeight=(u16)h;
     g_texCopyState.dstFormat=f; g_texCopyState.dstMipmap=m;
 }
-PPC_NATIVE_OVERRIDE_VOID(802A1948 /*mkw:8016F4DC*/, GX__SetTexCopyDst_8016f4dc, (uint32_t w, uint32_t h, uint32_t f, uint32_t m), (w, h, f, m));
+PPC_NATIVE_OVERRIDE_VOID(801A5290 /*mkw:8016F4DC*/, GX__SetTexCopyDst_8016f4dc, (uint32_t w, uint32_t h, uint32_t f, uint32_t m), (w, h, f, m));
 
 extern "C" void GX__SetCopyFilter_8016fa40(uint32_t aa, uint32_t spa, uint32_t vf, uint32_t vfa) {
     uint8_t sp[12][2]={}, vfb[7]={};
@@ -152,12 +166,12 @@ extern "C" void GX__SetCopyFilter_8016fa40(uint32_t aa, uint32_t spa, uint32_t v
         GXSetCopyFilter((GXBool)aa, reinterpret_cast<u8(*)[2]>(spCopy.data()), (GXBool)vf, vfCopy.data());
     });
 }
-PPC_NATIVE_OVERRIDE_VOID(802A1E20 /*mkw:8016FA40*/, GX__SetCopyFilter_8016fa40, (uint32_t aa, uint32_t spa, uint32_t vf, uint32_t vfa), (aa, spa, vf, vfa));
+PPC_NATIVE_OVERRIDE_VOID(801A5768 /*mkw:8016FA40*/, GX__SetCopyFilter_8016fa40, (uint32_t aa, uint32_t spa, uint32_t vf, uint32_t vfa), (aa, spa, vf, vfa));
 
 extern "C" void GX__SetDispCopyGamma_8016fc24(uint32_t g) {
     GxWorker::Run([g] { GXSetDispCopyGamma((GXGamma)g); });
 }
-PPC_NATIVE_OVERRIDE_VOID(802A2004 /*mkw:8016FC24*/, GX__SetDispCopyGamma_8016fc24, (uint32_t g), (g));
+PPC_NATIVE_OVERRIDE_VOID(801A594C /*mkw:8016FC24*/, GX__SetDispCopyGamma_8016fc24, (uint32_t g), (g));
 
 // ============================================================================
 // Copy Execution
@@ -187,10 +201,23 @@ extern "C" void GX__CopyDisp_8016fc38(uint32_t da, uint32_t c) {
     VI_HLE_PresentFrame(/*presentedXfb=*/true, /*paceToRetrace=*/true);
 }
 
-PPC_NATIVE_OVERRIDE_VOID(802A2018 /*mkw:8016FC38*/, GX__CopyDisp_8016fc38, (uint32_t da, uint32_t c), (da, c));
+PPC_NATIVE_OVERRIDE_VOID(801A5960 /*mkw:8016FC38*/, GX__CopyDisp_8016fc38, (uint32_t da, uint32_t c), (da, c));
 
 
 extern "C" void GX__CopyTex_8016fd74(uint32_t da, uint32_t c) {
+    // OPUC_TRACE_TEX=1: one line per distinct copy destination (pairs with the tex-load lines of gx_texture.cpp).
+    static const bool traceTex = std::getenv("OPUC_TRACE_TEX") != nullptr;
+    if (traceTex) {
+        static std::mutex m;
+        static std::set<uint32_t> seen;
+        std::lock_guard<std::mutex> g(m);
+        if (seen.insert(da).second) {
+            auto* cpu = TryGetCpuContext();
+            RT_LOGF(RT_TAG_GX, "tex-copy da=0x%08X src=%u,%u %ux%u dst=%ux%u fmt=0x%X mip=%u clear=%u lr=0x%08X\n", da,
+                    g_texCopyState.srcLeft, g_texCopyState.srcTop, g_texCopyState.srcWidth, g_texCopyState.srcHeight,
+                    g_texCopyState.dstWidth, g_texCopyState.dstHeight, g_texCopyState.dstFormat, 0u, c, cpu ? cpu->lr : 0u);
+        }
+    }
     // Begin the frame before going inline so a deferred begin reaches the worker first.
     EnsureAuroraFrameActive();
     GX_SYNC_INLINE();
@@ -215,4 +242,4 @@ extern "C" void GX__CopyTex_8016fd74(uint32_t da, uint32_t c) {
                                g_texCopyState.dstFormat, GX_FALSE, 0));
     GXSetTexCopySrc(rawSrcLeft, rawSrcTop, rawSrcWidth, rawSrcHeight);
 }
-PPC_NATIVE_OVERRIDE_VOID(802A2154 /*mkw:8016FD74*/, GX__CopyTex_8016fd74, (uint32_t da, uint32_t c), (da, c));
+PPC_NATIVE_OVERRIDE_VOID(801A5A9C /*mkw:8016FD74*/, GX__CopyTex_8016fd74, (uint32_t da, uint32_t c), (da, c));

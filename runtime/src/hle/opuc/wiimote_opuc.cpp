@@ -1,43 +1,55 @@
-// OPUC virtual Wii Remote + Nunchuk at the KPAD layer.
+// OPUA virtual Wii Remote + Nunchuk at the KPAD layer, and the mouse camera.
 //
-// OPUC reads input only through ALPadWii::Read (803f7520, vault entities/pad-input): KPADRead(chan, buf, 16)
-// (8031225c) fills KPADStatus samples (0xB0 bytes each) and WPADProbe(chan, &devType) (802d0e00) decides
-// bConnected; ALPadWii::ConvertKpadToRaw (803f6e58) then reads hold +0, dev_type +0x5C, the Nunchuk stick +0x60/+0x64
-// and the remote / Nunchuk acceleration. Upstream (MKWii) only passes real remotes through an emulated Bluetooth
-// controller, so OPUC gets a virtual remote here: channel 0 is a remote with a Nunchuk attached, channels 1-3 are
-// empty. The game's WPAD/Bluetooth stack still runs translated underneath and simply sees no hardware.
+// One Piece Unlimited Adventure (RIPEAF) reads the remote only through its Wii pad class (ALPad.cpp / ALPadImp.h;
+// called ALPadWii here after the UC2 engine, the class name is not in the DOL):
+//   ALPadWii::Read 80283228 /*uc2:803f7520*/ calls KPADRead(chan = pad +0x5758, pad + slot * 0x840 + 0xFC, 16)
+//     (801c9e58 /*uc2:8031225c*/), stores the count at pad +0x42FC + slot * 4, keeps the older samples of the
+//     16-sample ring (memmove of (16 - n) * 0x84), then WPADProbe(chan, pad +0x4320) (802cb554 /*uc2:802d0e00*/)
+//     decides pad +0x431C (connected) and the device type, and ALPadWii::ConvertKpadToRaw 80282ba8
+//     /*uc2:803f6e58*/ turns the newest sample into the game's own bits.
+//   KPADStatus in this KPAD build ("release build: May 17 2007", older than UC2's) is 0x84 bytes (UC2: 0xB0):
+//     KPADRead copies 0x84-byte records out of the KPAD work (803e3a30 + chan * 0x524) and ALPadWii's ring stride
+//     0x840 = 16 * 0x84. ConvertKpadToRaw reads hold +0x00, dev_type +0x5C (== 1 with probe type 1: the Nunchuk
+//     stick), the stick +0x60 / +0x64 (y negated), the Nunchuk acceleration +0x68..+0x70 (into pad +0x4F58) and the
+//     remote acceleration +0x0C..+0x14 and pointer +0x20 / +0x24 (into pad +0x4758 / +0x4358) of every sample.
+//   WiiMotion::Update 8004b754 runs WiiMotion::AnalyzeSample 8004b350 once per sample of the last KPADRead, reading
+//     acc_value +0x18 (80282770) and acc_speed +0x1C (80282790) straight from the ring; a sample with acc_value
+//     above 1.1 (r2-0x7784) counts as motion, the gesture it publishes lands in WiiMotion +0x1320.
+// Upstream (MKWii) only passes real remotes through an emulated Bluetooth controller, so the game gets a virtual
+// remote here: channel 0 is a remote with a Nunchuk attached, channels 1-3 are empty. The game's WPAD/Bluetooth
+// stack still runs translated underneath and simply sees no hardware. KPADRead and WPADProbe are always replaced
+// (a recompiled PC build has no Bluetooth remote to read); the mouse camera follows [game] mouse_camera.
 //
 // Sources, OR-ed together every read:
 //   keyboard + mouse  the Play app's control scheme (programs/apps/shared/web/input/controller.js, its default
 //             bindings, hardcoded; see kBindings below). Every action ends in Wii buttons / stick / acceleration:
-//               WASD stick (CapsLock toggles walk = half tilt), Space/K jump = B, LMB/J attack = A (hold charges),
-//               RMB/L shake attack = a held Remote swing (with a pickaxe / net in the hand: hold and drag to swing,
-//               see ToolFrame), Shift tap = dodge (A + B on one frame, on release within
-//               12 frames), Shift held = dash (C, -, C, then C held), Q skill 1 = C then C + A, R skill 2 = C then
-//               C + shake, MMB/T lock on = Z, wheel = switch target (Z double-tap), O = Nunchuk shake (break free),
-//               E/Enter = A, V = 1 (first-person look), C = - (character select), X = -, 1/2/3/4 = D-pad
-//               up/left/down/right (item slots / next page), arrows = D-pad, Esc = + (pause), Tab = +,
-//               Backspace = B.
-//             In menus and windows ("ui": any ProjProcess state other than AdventureMain / BattleMain, or an active
-//             AdvMain pause process) Esc and RMB mean B, WASD also send the D-pad and Shift is C, as in the Play app.
+//               WASD stick (CapsLock toggles walk = half tilt), Space/K jump = B, LMB/J attack = A,
+//               RMB/L shake = a held Remote swing, Shift tap = A + B on one frame (on release within 12 frames),
+//               Shift held = C, -, C, then C held, Q skill 1 = C then C + A, R skill 2 = C then C + shake,
+//               MMB/T = Z, wheel = Z double-tap, O = Nunchuk shake, E/Enter = A, V = 1, C = -, X = -,
+//               1/2/3/4 = D-pad up/left/down/right, arrows = D-pad, Esc = + (pause), Tab = +, Backspace = B.
+//             The macros (Shift dodge / dash, Q / R skills, wheel target switch) are the Unlimited Cruise moves the
+//             Play app was written for; which OPUA actions they reach is not checked.
+//             In menus and windows ("ui": the field camera is not running, see FieldCamera below) Esc and RMB mean
+//             B, WASD also send the D-pad and Shift is C, as in the Play app.
 //             Mouse look: on the field the mouse is captured (relative mode) and turns the follow / first-person
-//             camera ([game] mouse_camera; see "Mouse camera" below); menus free it, Alt held frees it, the rod
-//             keeps the game's camera, and with a pickaxe / net in the hand a drag with RMB / L held swings the tool
-//             instead of turning the camera. Not ported: the Play app's fishing simulation
-//             keys and its viewer-only keys. Input is ignored while the runtime overlay blocks input.
+//             camera ([game] mouse_camera; see "Mouse camera" below); menus free it, Alt held frees it.
+//             Not ported: the Play app's fishing keys (fishing_pc.cpp was removed: OPUA's fishing 800519d4 differs from UC2's), its tool swings
+//             (pickaxe / net drag gestures: UC2 hooks, OPUA's tool code is not traced) and its viewer-only keys.
+//             Input is ignored while the runtime overlay blocks input.
 //   gamepad   first SDL gamepad: South=A East=B West=1 North=2 Start=+ Back=- Guide=HOME, D-pad, left stick,
 //             left trigger=Z left shoulder=C, right shoulder=shake
 //   script    OPUC_INPUT_SCRIPT="<sec>:<buttons>[:<dur>],..." with buttons joined by '+', e.g. "8:A:0.2,12:A+B"
 //             (seconds since the first KPADRead; default duration 0.15 s). Stick: SX=-1..1 / SY=-1..1 tokens.
-//             "S<hex state>@<sec>:<buttons>[:<dur>]" counts from the first read that sees ProjProcess in that
-//             state, e.g. "S1@8.3:A" presses A 8.3 s after the title state (1) starts. It fires only while the
-//             game is still in that state. Key tokens "KEY_<SDL scancode name>" / "MOUSE_LEFT|MIDDLE|RIGHT" /
-//             "WHEEL" press keyboard / mouse inputs through the scheme above (for tests), e.g. "S3@40:KEY_LSHIFT:0.1";
-//             "MDX=<px>" / "MDY=<px>" move the mouse that many pixels a frame while the event lasts.
-//   OPUC_TRACE_INPUT=1 logs every change of the written hold word, the ui flag and shake pulses.
+//             "S<hex mode>@<sec>:<buttons>[:<dur>]" counts from the first read that sees the BattleCamera in that
+//             mode (+0x44; 0 = the follow camera), e.g. "S0@3:A" presses A 3 s after the field camera first runs.
+//             It fires only while the camera is still in that mode. Key tokens "KEY_<SDL scancode name>" /
+//             "MOUSE_LEFT|MIDDLE|RIGHT" / "WHEEL" press keyboard / mouse inputs through the scheme above (for tests),
+//             e.g. "S0@4:KEY_LSHIFT:0.1"; "MDX=<px>" / "MDY=<px>" move the mouse that many pixels a frame while the
+//             event lasts.
+//   OPUC_TRACE_INPUT=1 logs every change of the written hold word, the ui flag, shake pulses and mouse camera steps.
 #include "hle_stubs.h"
-#include "dev_pages.h"
-#include "fishing_pc.h"
+#include "fishing_motion.h"
 #include "abi_bridge.h"
 #include "guest_function_imports.h"
 #include "input_bindings.h"
@@ -66,12 +78,15 @@
 
 namespace {
 
-// KPAD hold bits (vault entities/pad-input, ConvertKpadToRaw)
+// KPAD hold bits (RVL SDK WPAD_BUTTON_*; ConvertKpadToRaw 80282ba8 maps each one to a game bit).
 constexpr uint32_t kLeft = 0x0001, kRight = 0x0002, kDown = 0x0004, kUp = 0x0008, kPlus = 0x0010;
 constexpr uint32_t k2 = 0x0100, k1 = 0x0200, kB = 0x0400, kA = 0x0800, kMinus = 0x1000, kZ = 0x2000, kC = 0x4000,
                    kHome = 0x8000;
-constexpr uint32_t kKpadStatusSize = 0xB0;
+// KPADStatus size: KPADRead 801c9e58 copies 0x84-byte records; ALPadWii's ring is 16 * 0x84 = 0x840 a slot.
+constexpr uint32_t kKpadStatusSize = 0x84;  /*uc2:0xB0*/
 constexpr double kPi = 3.14159265358979323846;
+
+bool GuestPtr(uint32_t p) { return (p >= 0x80000000u && p < 0x81800000u) || (p >= 0x90000000u && p < 0x94000000u); }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Keyboard + mouse: the Play app's VirtualController (controller.js), default bindings only.
@@ -108,7 +123,7 @@ constexpr Binding kBindings[] = {
     {Pause, SDL_SCANCODE_ESCAPE}, {Menu, SDL_SCANCODE_TAB}, {Back, SDL_SCANCODE_BACKSPACE},
     {MinusBtn, SDL_SCANCODE_X},
 };
-constexpr int kDodgeTapFrames = 12;   // <= 200 ms counts as a tap (dodge on release); longer starts the dash
+constexpr int kDodgeTapFrames = 12;   // <= 200 ms counts as a tap (A + B on release); longer starts the C sequence
 
 struct Macro { bool A = false, B = false, C = false, Z = false, PLUS = false, shake = false; };
 // Macro from a button list, e.g. Mac("CA") = C + A; letters A B C Z P (= +) S (= Remote shake).
@@ -131,13 +146,12 @@ struct Keyboard {
     std::array<std::vector<Act>, kCodeCount> acts{};
     std::deque<Macro> queue;
     int wheel = 0;
-    double mouseDx = 0, mouseDy = 0;   // mouse movement since the last sample, pixels (fishing Remote input / lean)
+    double mouseDx = 0, mouseDy = 0;   // mouse movement since the last sample, pixels
     bool walk = false;
     struct { bool on = false; int frames = 0; bool dash = false; int hold = 0; } dodge;
     uint64_t frame = 0;
     std::atomic<bool> ui{true};
     std::atomic<bool> captured{false};   // relative mouse mode is on (OpucInput_UpdateMouseCapture)
-    std::atomic<bool> mouseTool{false};  // the rod out, or RMB / L held with a pickaxe / net: the mouse drives the remote
     bool watching = false;
 } kb;
 
@@ -174,7 +188,7 @@ void ReleaseLocked(int code) {
         bool stillHeld = false;
         for (const Binding& b : kBindings) stillHeld |= b.act == Dodge && kb.held[b.code];
         if (!stillHeld) {
-            // Tap: A + B on the same frame (the evade trigger, EvadeCanEnter 80052CD8). Hold: the dash ends with C.
+            // Tap: A + B on the same frame (the Play app's evade). Hold: the sequence ends with C.
             if (!kb.dodge.dash && !kb.ui.load(std::memory_order_relaxed)) {
                 kb.queue.push_front(Mac("AB"));
                 kb.queue.push_front(Mac("AB"));
@@ -221,32 +235,36 @@ void InitKeyboard() {
     for (const Binding& b : kBindings) kb.acts[b.code].push_back(b.act);
     kb.watching = SDL_AddEventWatch(EventWatch, nullptr);
     if (!kb.watching)
-        RT_LOG(RT_TAG_HLE) << "[opuc] keyboard/mouse scheme: SDL_AddEventWatch failed: " << SDL_GetError() << std::endl;
+        RT_LOG(RT_TAG_HLE) << "[opua] keyboard/mouse scheme: SDL_AddEventWatch failed: " << SDL_GetError() << std::endl;
 }
 
-// ui (controller.js context().ui): menus and windows. Everything but AdventureMain (3) / BattleMain (2) is a menu
-// or a screen with no field; inside them an active AdvMain pause process (menus, talk windows, scenes) is one too.
-// AdvMain = *(0x80697600) (r13 - 0x5D80); pause records at AdvMain+0x20, next at +0, active at +0x34
-// (AdvMain::ActivateNextPauseProcess 800084dc; vault entities/events "Pause process").
-// The Sunny's camp menu (the hub, every page under it, and the pages Sunny room objects open) is not seen by that
-// walk (scripted run 2026-11-28: ui stayed 0 with the hub and its Save page open, so RMB was a field shake and did
-// not go back; its record comes from AdvMain::PauseProcessStart in CharaManager::RequestCampMenu 80042cb0, why the
-// walk misses it is not traced). It is open while CharaManager +0x30C (the AquaDesignerCampMenu; CharaManager = *(0x8069766C)) is set:
-// RequestCampMenu / CampMenuStart 80042db0 build it, CampMenu::DispatchCloseAction 80042F74 clears it.
-bool GameUi(uint32_t projState) {
-    if (projState != 2 && projState != 3) return true;
-    auto ok = [](uint32_t p) { return (p >= 0x80000000u && p < 0x81800000u) || (p >= 0x90000000u && p < 0x94000000u); };
+// ---------------------------------------------------------------------------------------------------------------
+// The field camera (battle_camera.cpp). OPUA has one camera object, the BattleCamera, at *(0x80449FA8) (r13-0x6A98;
+// BattleCamera::GetInstance 80008680, built by 80008688). BattleCamera::SetMode 80009158 stores the mode at +0x44 and
+// its update as a member pointer at +0x38..+0x40 (table 80360394); BattleCamera::Update 80008c08 calls it (80008cac)
+// and afterwards clears flags +0x10 & ~0x13600 (80008cc0). Mode 0 = the follow camera 8000a83c (camera.ini [solo]),
+// mode 1 = the first-person camera 8000bedc ([subject]); fishing switches to mode 4 (800519d4 at step 0).
+// ^[inferred: a running mode 0 / 1 update means the player has the field; menus that stop the camera task count as
+// "ui". Whether the update keeps running under the pause menu and talk windows is not traced.]
+// ---------------------------------------------------------------------------------------------------------------
+constexpr uint32_t kBattleCameraPtr = 0x80449FA8;   /*uc2:80697950 (BattleCamera, +0x14 GWCameraManager)*/
+constexpr uint32_t kCameraParamPtr = 0x80449FB4;    // r13-0x6A8C: the chara/camera.ini parameter block
+constexpr uint32_t kSoloUpdate = 0x8000A83C;        /*uc2:804CAE14 GWCameraSolo::UpdateRotation*/
+constexpr uint32_t kSubjectUpdate = 0x8000BEDC;     /*uc2:804CC718 GWCameraSubject::Update*/
+std::atomic<uint64_t> g_fieldCamFrame{0};          // kb.frame + 1 of the last mode 0 / 1 update (0 = never)
+
+bool FieldCamera() {
+    const uint64_t f = g_fieldCamFrame.load(std::memory_order_relaxed);
+    return f != 0 && kb.frame + 1 - f <= 3;
+}
+
+// BattleCamera mode (+0x44) for the script gate; 0xFFFFFFFF without a camera.
+uint32_t CameraMode() {
     try {
-        const uint32_t cm = Memory::Read32(0x8069766Cu);
-        if (ok(cm) && Memory::Read32(cm + 0x30Cu) != 0) return true;
-        const uint32_t adv = Memory::Read32(0x80697600u);
-        if (!ok(adv)) return true;   // AdvMain not built yet: NOW LOADING
-        uint32_t rec = Memory::Read32(adv + 0x20u);
-        for (int n = 0; ok(rec) && n < 64; ++n, rec = Memory::Read32(rec))
-            if (Memory::Read32(rec + 0x34u) != 0) return true;
-        return false;
+        const uint32_t cam = Memory::Read32(kBattleCameraPtr);
+        return GuestPtr(cam) ? Memory::Read32(cam + 0x44u) : 0xFFFFFFFFu;
     } catch (...) {
-        return true;
+        return 0xFFFFFFFFu;
     }
 }
 
@@ -254,9 +272,7 @@ struct KbSample {
     uint32_t hold = 0;
     float sx = 0, sy = 0;
     bool shake = false, shakePulse = false, nunchukShake = false;
-    bool toolKey = false;           // the shake key (RMB / L) held in the field: a held tool's drag swing
     double mousePxX = 0, mousePxY = 0;  // mouse movement this frame, pixels
-    OpucFishing::PadIn fish;   // the Play app's Fishing key group (read while the rod is out)
 };
 constexpr double kLookRadPerPx = 0.0025;   // controller.js LOOK_RAD_PER_PX
 
@@ -274,7 +290,7 @@ KbSample ReadKeyboard(bool ui, const std::array<bool, kCodeCount>& scriptKeys, i
     kb.wheel += scriptWheel;
     auto h = [](Act a) { return ActHeldLocked(a); };
 
-    // Dash: held past the tap window -> C, release, C held (a double-tap within 12 frames, DashCanEnter 800519c4).
+    // Held past the tap window -> C, release, C held (the Play app's dash: a C double-tap).
     bool dashC = false;
     if (kb.dodge.on) {
         kb.dodge.frames++;
@@ -285,8 +301,7 @@ KbSample ReadKeyboard(bool ui, const std::array<bool, kCodeCount>& scriptKeys, i
         }
         if (kb.dodge.dash) { if (kb.dodge.hold > 0) kb.dodge.hold--; else dashC = true; }
     }
-    // Switch target: a Z double-tap (LockOn 12-frame window). The Play app sends it only while locked on; the native
-    // build has no lock-on flag here, so it is sent whenever the field has control.
+    // Wheel: a Z double-tap (the Play app's switch target), sent whenever the field has control.
     if (kb.wheel > 0) {
         if (!ui) kb.queue.insert(kb.queue.end(), {Mac("Z"), Macro{}, Mac("Z"), Macro{}});
         kb.wheel = 0;
@@ -299,7 +314,7 @@ KbSample ReadKeyboard(bool ui, const std::array<bool, kCodeCount>& scriptKeys, i
     KbSample s;
     if (h(Attack) || h(Interact) || m.A) s.hold |= kA;
     if (h(Jump) || h(Back) || (ui && rmb) || m.B) s.hold |= kB;
-    if (dashC || m.C || (ui && h(Dodge))) s.hold |= kC;   // in menus the dodge key is C (Arrange, Zoom Map)
+    if (dashC || m.C || (ui && h(Dodge))) s.hold |= kC;   // in menus the dodge key is C
     if (h(LockOn) || m.Z) s.hold |= kZ;
     if (h(Look)) s.hold |= k1;
     if (m.PLUS) s.hold |= kPlus;
@@ -314,28 +329,14 @@ KbSample ReadKeyboard(bool ui, const std::array<bool, kCodeCount>& scriptKeys, i
     float y = (h(MoveUp) ? 1.f : 0.f) - (h(MoveDown) ? 1.f : 0.f);
     const float len = std::sqrt(x * x + y * y);
     if (len > 1.f) { x /= len; y /= len; }
-    if (kb.walk) { x *= 0.5f; y *= 0.5f; }   // inside the 0.2-0.82 band (walk, lock-on strafe)
+    if (kb.walk) { x *= 0.5f; y *= 0.5f; }   // half tilt (walk)
     s.sx = x;
     s.sy = y;
     s.shake = mouseShake && !ui;
     s.shakePulse = m.shake;
     s.nunchukShake = h(Struggle);
-    // Fishing group defaults: fishCast Mouse0 / J (= Attack), fishHook Mouse2 / L (= Shake), lean A / D and raise W
-    // (= the move keys), fishQuit Space / Backspace (= Jump / Back).
-    static bool prevHook = false, prevQuit = false;
-    const bool hook = h(Shake), quit = h(Jump) || h(Back);
-    s.fish.cast = h(Attack);
-    s.fish.hookEdge = hook && !prevHook;
-    s.fish.quitEdge = quit && !prevQuit;
-    prevHook = hook;
-    prevQuit = quit;
-    s.fish.sx = x;
-    s.fish.sy = y;
-    s.toolKey = h(Shake) && !ui;
     s.mousePxX = kb.mouseDx;
     s.mousePxY = kb.mouseDy;
-    s.fish.mouseDx = kb.mouseDx * kLookRadPerPx;
-    s.fish.mouseDy = kb.mouseDy * kLookRadPerPx;
     kb.mouseDx = kb.mouseDy = 0;
     kb.frame++;
     kb.latched.fill(false);
@@ -343,13 +344,13 @@ KbSample ReadKeyboard(bool ui, const std::array<bool, kCodeCount>& scriptKeys, i
 }
 
 // Play app accelerations are in g in its remote frame (+y = pointing direction, +z = top face, rest (0, 0, 1)).
-// KPAD's frame reads (0, -1, 0) for a remote held level and pointing at the screen, and a forward swing on z
-// (vault entities/pad-input, WiiMotion), so KPAD = (x, -z, -y).
+// KPAD's frame reads (0, -1, 0) for a remote held level and pointing at the screen (fishing_motion.h kRest), so
+// KPAD = (x, -z, -y).
 struct Vec3 { float x, y, z; };
 Vec3 PlayToKpad(float x, float y, float z) { return {x, -z, -y}; }
 
-// Held shake: a 6 Hz swing; the game counts a shake when |acc| first reaches 3.0 (GWPad::Update), so a held key
-// repeats it. A macro shake is one frame above the threshold.
+// Held shake: a 6 Hz swing peaking near 3.7 g, far above WiiMotion's 1.1 g motion threshold (8004b350), so a held
+// key keeps the remote in motion. A macro shake is one frame at 3.6 g.
 Vec3 RemoteAccel(bool shaking, bool pulse, uint64_t frame) {
     const double t = static_cast<double>(frame) / 60.0;
     if (pulse) return PlayToKpad(0.f, 3.6f, 1.f);
@@ -368,7 +369,7 @@ Vec3 NunchukAccel(bool shaking, uint64_t frame) {
 // Script and gamepad
 // ---------------------------------------------------------------------------------------------------------------
 struct ScriptEvent {
-    int64_t gate = -1;   // ProjProcess state id the time is relative to; -1 = first KPADRead
+    int64_t gate = -1;   // BattleCamera mode the time is relative to; -1 = first KPADRead
     double at = 0, dur = 0.15;
     uint32_t buttons = 0;
     float sx = 0, sy = 0;
@@ -382,7 +383,7 @@ struct State {
     std::chrono::steady_clock::time_point start;
     std::vector<ScriptEvent> script;
     std::vector<bool> wheelFired;
-    std::map<uint32_t, double> stateEntered;   // ProjProcess state id -> first time seen (s since first KPADRead)
+    std::map<uint32_t, double> modeEntered;   // BattleCamera mode -> first time seen (s since first KPADRead)
     uint32_t lastHold = 0;
     bool lastUi = false;
     bool trace = false;
@@ -408,7 +409,7 @@ uint32_t ParseButton(const std::string& t, ScriptEvent& e) {
     if (t.rfind("SY=", 0) == 0) { e.stick = true; e.sy = std::strtof(t.c_str() + 3, nullptr); return 0; }
     if (t.rfind("MDX=", 0) == 0) { e.mdx = std::strtof(t.c_str() + 4, nullptr); return 0; }
     if (t.rfind("MDY=", 0) == 0) { e.mdy = std::strtof(t.c_str() + 4, nullptr); return 0; }
-    RT_LOG(RT_TAG_HLE) << "[opuc] OPUC_INPUT_SCRIPT: unknown token '" << t << "'" << std::endl;
+    RT_LOG(RT_TAG_HLE) << "[opua] OPUC_INPUT_SCRIPT: unknown token '" << t << "'" << std::endl;
     return 0;
 }
 
@@ -427,7 +428,7 @@ void Init() {
             pos = end + 1;
             ScriptEvent e;
             if (item.size() > 2 && (item[0] == 'S' || item[0] == 's') && item.find('@') != std::string::npos) {
-                const size_t at = item.find('@');   // S<hex state>@<sec>:...
+                const size_t at = item.find('@');   // S<hex mode>@<sec>:...
                 e.gate = static_cast<int64_t>(std::strtoul(item.c_str() + 1, nullptr, 16));
                 item = item.substr(at + 1);
             }
@@ -449,7 +450,7 @@ void Init() {
             g.script.push_back(e);
         }
         g.wheelFired.assign(g.script.size(), false);
-        RT_LOG(RT_TAG_HLE) << "[opuc] input script: " << g.script.size() << " event(s)" << std::endl;
+        RT_LOG(RT_TAG_HLE) << "[opua] input script: " << g.script.size() << " event(s)" << std::endl;
     }
 }
 
@@ -459,22 +460,9 @@ void OpenGamepad() {
     SDL_JoystickID* ids = SDL_GetGamepads(&count);
     if (ids && count > 0) {
         g.pad = SDL_OpenGamepad(ids[0]);
-        if (g.pad) RT_LOG(RT_TAG_HLE) << "[opuc] virtual Wii Remote reads gamepad '" << SDL_GetGamepadName(g.pad) << "'" << std::endl;
+        if (g.pad) RT_LOG(RT_TAG_HLE) << "[opua] virtual Wii Remote reads gamepad '" << SDL_GetGamepadName(g.pad) << "'" << std::endl;
     }
     SDL_free(ids);
-}
-
-// ProjProcess state id: *(0x80697790) -> ALTask, state at +0x64 (same read as milestones.cpp; vault boot-flow).
-uint32_t CurrentProjState() {
-    auto ok = [](uint32_t p) { return p >= 0x80000000u && p < 0x81800000u; };
-    try {
-        const uint32_t proj = Memory::Read32(0x80697790u);
-        if (!ok(proj)) return 0xFFFFFFFFu;
-        const uint32_t task = Memory::Read32(proj);
-        return ok(task) ? Memory::Read32(task + 0x64u) : 0xFFFFFFFFu;
-    } catch (...) {
-        return 0xFFFFFFFFu;
-    }
 }
 
 struct Sample {
@@ -482,18 +470,16 @@ struct Sample {
     float sx = 0, sy = 0;
     bool shake = false, shakePulse = false, nunchukShake = false;
     bool ui = false;
-    bool toolKey = false, padShake = false;
     bool scriptMouse = false;   // an OPUC_INPUT_SCRIPT MDX / MDY event moved the mouse this frame
     double mousePxX = 0, mousePxY = 0;
-    OpucFishing::PadIn fish;
 };
 
 Sample Poll() {
     Sample s;
     const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - g.start).count();
-    const uint32_t state = CurrentProjState();
-    if (state != 0xFFFFFFFFu) g.stateEntered.emplace(state, t);
-    s.ui = GameUi(state);
+    const uint32_t mode = CameraMode();
+    if (mode != 0xFFFFFFFFu) g.modeEntered.emplace(mode, t);
+    s.ui = !FieldCamera();
 
     // Script events: Wii buttons go straight into the sample; KEY_/MOUSE_/WHEEL tokens go through the scheme.
     std::array<bool, kCodeCount> scriptKeys{};
@@ -502,8 +488,8 @@ Sample Poll() {
         const ScriptEvent& e = g.script[i];
         double base = 0;
         if (e.gate >= 0) {
-            const auto it = g.stateEntered.find(static_cast<uint32_t>(e.gate));
-            if (it == g.stateEntered.end() || state != static_cast<uint32_t>(e.gate)) continue;
+            const auto it = g.modeEntered.find(static_cast<uint32_t>(e.gate));
+            if (it == g.modeEntered.end() || mode != static_cast<uint32_t>(e.gate)) continue;
             base = it->second;
         }
         if (t >= base + e.at && t < base + e.at + e.dur) {
@@ -528,8 +514,6 @@ Sample Poll() {
     s.shake |= k.shake;
     s.shakePulse |= k.shakePulse;
     s.nunchukShake |= k.nunchukShake;
-    s.fish = k.fish;
-    s.toolKey = k.toolKey;
     s.mousePxX = k.mousePxX;
     s.mousePxY = k.mousePxY;
 
@@ -548,7 +532,7 @@ Sample Poll() {
         if (b(SDL_GAMEPAD_BUTTON_DPAD_LEFT)) s.hold |= kLeft;
         if (b(SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) s.hold |= kRight;
         if (b(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)) s.hold |= kC;
-        if (b(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) { s.shake = true; s.padShake = true; }
+        if (b(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) s.shake = true;
         if (SDL_GetGamepadAxis(g.pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 16000) s.hold |= kZ;
         const float ax = SDL_GetGamepadAxis(g.pad, SDL_GAMEPAD_AXIS_LEFTX) / 32767.0f;
         const float ay = -SDL_GetGamepadAxis(g.pad, SDL_GAMEPAD_AXIS_LEFTY) / 32767.0f;
@@ -566,164 +550,63 @@ void WriteF32(uint32_t at, float v) {
     Memory::Write32(at, bits);
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Held tools: the pickaxe (CharaDigup) and the bug nets (CharaCapture) swing on a WiiMotion gesture, not on a button
-// (vault entities/gathering.md §1c, entities/pad-input "Gestures"). The CanEnters (pickaxe 800326c4, nets 8002fd88)
-// read the gesture byte WiiMotion +0x1320: 2 -> record 1 (the overhead swing), 4 -> record 2, 8 -> record 3 (the
-// sideways ones). The held 6 Hz shake of the scheme trips all three detectors at random and the publish quirk eats
-// most of them, so while a tool is in the hand the shake key sends one clean gesture per stroke instead:
-//   hold RMB (or L) and drag the mouse top to bottom: the 40 ms tip pull (0, +2.6, -1) g -> detector 0 -> 2;
-//   hold RMB and drag sideways: 15 ms at (+-0.8, -1, 1.5) g -> detector 1 (x > 0, bit 8) or 2 (x < 0, bit 4);
-//   a click (released within 20 frames without a stroke) or the gamepad's right shoulder: the overhead swing.
-// One swing per stroke: a long drag swings once; an upward drag rearms the overhead swing (chopping: down, up, down),
-// a sideways swing rearms the other side (sweeping back and forth), a new press rearms all.
-// Checked by script (OPUC_TRACE_INPUT): each stroke publishes its gesture and the CanEnter takes it, pickaxe and net.
-// ^[inferred: drag right -> x > 0 -> record 3; which of records 2 / 3 sweeps left-to-right is not verified]
-constexpr int kToolStrokePx = 40, kToolClickFrames = 20, kToolCooldown = 10;
-constexpr uint32_t kRecordsPickaxe = 0x8050F2F0, kRecordsNet = 0x8050F160;
-
-struct Tool {
-    OpucFishing::MotionSource motion;
-    std::atomic<uint32_t> chara{0};    // the owner CharaObj of the last CanEnter / Update (work +0x13E8)
-    std::atomic<uint64_t> seen{0};     // the KPAD frame of that call
-    bool keyPrev = false, padPrev = false, stroked = false;
-    bool armed[4] = {true, true, true, true};  // per record: a stroke fires once until it is rearmed
-    double ax = 0, ay = 0;
-    int pressFrames = 0, cooldown = 0;
-    uint32_t lastHeld = 0;
-    std::vector<OpucFishing::V3> acc;
-} tool;
-
-bool ToolPtr(uint32_t p) { return (p >= 0x80000000u && p < 0x81800000u) || (p >= 0x90000000u && p < 0x94000000u); }
-
-// The held item id of the CharaObj that owns the last tool WiiMotion / CanEnter / Update call (CharaObj::GetHeldItemId
-// 8006c0dc: *(*(chara + 0x16C4) + 0x9C)). RIUPAF item ids (item_src rows; the ItemUse sub-user id table 8050f68c,
-// three ids per sub-user: rods 10/9/8, CharaDigup 5/4, CharaCapture 3/2/1, vacuums 0xF0/7/6): 1 Enhanced Bug-Catcher
-// Net, 2 Bug-Catcher Net, 3 Broken Net, 4 Enhanced Pickaxe, 5 Pickaxe. UC1 had 1 Pickaxe, 2 / 3 nets, so the ported
-// 1..3 test dropped both pickaxes. A tool polls its CanEnter every field frame while it is in the hand (and runs
-// Update while it swings), so a stale owner means no tool.
-constexpr uint32_t kFirstToolItem = 1, kLastToolItem = 5;
-uint32_t HeldTool() {
-    if (kb.frame - tool.seen.load() > 120) return 0;
-    try {
-        const uint32_t ch = tool.chara.load();
-        if (!ToolPtr(ch)) return 0;
-        const uint32_t use = Memory::Read32(ch + 0x16C4);
-        if (!ToolPtr(use)) return 0;
-        const uint32_t id = Memory::Read32(use + 0x9C);
-        return id >= kFirstToolItem && id <= kLastToolItem ? id : 0;
-    } catch (...) {
-        return 0;
-    }
-}
-
-// 0 nothing, 1 overhead, 2 sideways with x < 0, 3 sideways with x > 0 (the gesture records they pick).
-void ToolSwing(int rec) {
-    using OpucFishing::Timeline;
-    if (rec == 1) tool.motion.Play(OpucFishing::RodJerk());
-    else tool.motion.Play(Timeline{{15, {rec == 3 ? 0.8f : -0.8f, -1.0f, 1.5f}}});
-    tool.cooldown = kToolCooldown;
-    if (g.trace) RT_LOG(RT_TAG_HLE) << "[opuc] tool: swing record " << rec << " (held " << tool.lastHeld << ")" << std::endl;
-}
-
-// Per KPADRead: true while a tool is in the hand and the field has the controls; fills n samples (oldest first).
-bool ToolFrame(const Sample& s, int n) {
-    const uint32_t held = s.ui ? 0 : HeldTool();
-    if (held != tool.lastHeld) {
-        if (g.trace) RT_LOG(RT_TAG_HLE) << "[opuc] tool: held " << held << std::endl;
-        tool.lastHeld = held;
-        tool.keyPrev = tool.padPrev = tool.stroked = false;
-        tool.ax = tool.ay = 0;
-    }
-    if (!held) return false;
-    if (tool.cooldown > 0 && !tool.motion.Playing()) tool.cooldown--;
-    const bool ready = !tool.motion.Playing() && tool.cooldown == 0;
-    if (s.toolKey && !tool.keyPrev) {
-        tool.ax = tool.ay = 0; tool.pressFrames = 0; tool.stroked = false;
-        for (bool& a : tool.armed) a = true;
-    }
-    auto fire = [&](int rec) {
-        ToolSwing(rec);
-        tool.stroked = true;
-        tool.armed[rec] = false;
-        if (rec == 2) tool.armed[3] = true;
-        if (rec == 3) tool.armed[2] = true;
-        tool.ax = tool.ay = 0;
-    };
-    if (s.toolKey) {
-        tool.pressFrames++;
-        tool.ax += s.mousePxX;
-        tool.ay += s.mousePxY;
-        const double adx = std::fabs(tool.ax), ady = std::fabs(tool.ay);
-        if (ady >= kToolStrokePx && ady > adx) {
-            if (tool.ay > 0) { if (ready && tool.armed[1]) fire(1); else if (!tool.armed[1]) tool.ax = tool.ay = 0; }
-            else { tool.armed[1] = true; tool.ax = tool.ay = 0; }   // the upstroke rearms
-        } else if (adx >= kToolStrokePx && adx > ady) {
-            const int rec = tool.ax > 0 ? 3 : 2;
-            if (ready && tool.armed[rec]) fire(rec);
-            else if (!tool.armed[rec]) tool.ax = tool.ay = 0;
-        }
-    } else if (tool.keyPrev && !tool.stroked && tool.pressFrames <= kToolClickFrames && ready) {
-        ToolSwing(1);
-    }
-    if (s.padShake && !tool.padPrev && ready) ToolSwing(1);
-    tool.keyPrev = s.toolKey;
-    tool.padPrev = s.padShake;
-    tool.motion.Frame(n, tool.acc);
-    return true;
+float ReadF32(uint32_t at) {
+    const uint32_t bits = Memory::Read32(at);
+    float v;
+    std::memcpy(&v, &bits, 4);
+    return v;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Mouse camera (the Play tab's mouse look, play/camera.js; not in the game, whose camera turns only with Z held +
-// D-pad). KPADRead turns this frame's mouse movement into a yaw / pitch delta; the wrappers of the follow camera's
-// GWCameraSolo::UpdateRotation (804cae14) and the first-person GWCameraSubject::Update (804cc718) add it to the
-// GWCameraManager angles before the game's own rotation step. Vault entities/adventure-camera ("Mouse camera").
-//   GWCameraManager = *(*(0x80697950) + 0x14); +0x230 pitch (stored negated: camera above = 0x10000 - n), +0x234 yaw,
-//   both s32 BAM (0x10000 = 360°) masked to 0..0xFFFF; +0xb8 flags (0x2000 = Z held: no movement swing, no pitch
-//   return; cleared by GWCameraManager::Update every frame at 804d2cfc), +0x150 non-zero = a mode blend runs.
-//   UpdateRotation(r3 solo, r4 &vel, r5 pitch0, f1 dist) is only called with no blend, reset or recenter running;
-//   it masks and clamps the angles only while its rotation rates are non-zero, so the wrapper does both itself
-//   (pitch limit = SoloData row (solo + 0x68) + 0x28, 85°; Subject: SubjectData row (subject + 0x64) + 0x28, 30°).
-// Off in menus (ui) and while fishing (the mouse moves the remote): there the game's own camera runs untouched. With a
-// pickaxe / net in the hand the mouse still turns the camera; only while the shake key (RMB / L) is held does its drag
-// swing the tool (ToolFrame) and the camera hold still (the ground zoom keeps the distance it set). As in the Play tab, a mouse movement holds the
-// automatic swing (flag 0x2000) and the slope pitch push (UpdateRotation gets a zero velocity) for 1.5 s.
+// Mouse camera (the Play tab's mouse look, play/camera.js; not in the game). KPADRead turns this frame's mouse
+// movement into a yaw / pitch delta; the wrappers of the follow camera's update (mode 0, 8000a83c) and the
+// first-person camera's update (mode 1, 8000bedc) add it to the BattleCamera angles before the game's own rotation
+// step, so the game's clamp, eye placement and floor checks still run after it.
+//   BattleCamera (*(0x80449FA8)): +0x54 pitch (stored negated: eye above the look-at = 0x10000 - n), +0x58 yaw, both
+//   s32 BAM (0x10000 = 360 deg) masked to 0..0xFFFF (BattleCamera::PosToPolar 8000f368: yaw = atan2 of (eye - look-at)
+//   x / z, pitch = -atan of its y), +0x5C distance; +0x10 flags: 1 = reset to behind the player, 0x1000 / 0x10000 =
+//   recenter request, 0x2000 = no automatic yaw swing and no pitch return while the player moves (tested at 8000b59c /
+//   8000b628 in mode 0), 0x10000000 = script locked; +0x7C > 0 = a recenter is interpolating, +0xA8 != 0 = a mode
+//   blend runs (8000fb54), +0x1C = the followed chara. BattleCamera::Update clears 0x2000 after the mode update
+//   (80008cc0), so the wrapper sets it again every frame it wants the swing held.
+//   Pitch limit (the game's own +-limit clamp: 8000b7c4 / 8000b7ec in mode 0, 8000c5b8 in
+//   mode 1): *(*(0x80449FB4) + 0x44) for [solo]
+//   (limit_x_angle = 85 in chara/camera.ini), +0x78 for [subject] (30). Look-at height: [solo] offset y at +0x1C (1.5).
+//   ^[inferred: the field offsets of the parameter block follow the camera.ini key order; the two limits are the
+//   fields the mode 0 / mode 1 clamps read]
+// Off in menus (ui) and in every other camera mode (fishing uses mode 4): there the game's own camera runs untouched.
+// As in the Play tab, a mouse movement holds the automatic swing (flag 0x2000) for 1.5 s. The game's slope pitch push
+// (mode 0, the floor-height pitch term between 8000b628 and
+// the clamp) is not gated by that flag and still runs.
+// Not ported from UC2: the ground zoom (UC2 capped GWCameraManager +0x238 after UpdateRotation; OPUA eases +0x5C
+// inside the same mode function, so there is no point between the rotation step and the eye placement to hook).
+// Instead the mouse may lower the follow camera only until the eye at the current distance would reach 0.6 under
+// the look-at height (at most 30 deg under the horizon).
 // ---------------------------------------------------------------------------------------------------------------
-constexpr uint32_t kBattleCameraPtr = 0x80697950;
 constexpr int kMouseHoldFrames = 90;
 constexpr double kBamPerRad = 65536.0 / (2 * kPi);
+constexpr int32_t kMouseLowLimit = 0x1555;   // 30 deg under the horizon at most (Solo); Subject keeps its row limit
+constexpr float kFloorGap = 0.6f;
 
 struct MouseCam {
     std::atomic<int32_t> dyaw{0}, dpitch{0};   // pending BAM deltas for the next camera update
     std::atomic<int> hold{0};                  // frames left of the held automatic swing
     double fracYaw = 0, fracPitch = 0;         // sub-BAM remainders
-    std::atomic<bool> zoomOk{false};           // ground zoom allowed (field, mouse camera on, mouse not on a tool)
-    bool zoomed = false;                       // the ground zoom owns the distance (set in, follows the pitch out)
-    uint32_t zoomMgr = 0;                      // the camera manager the zoom engaged on (a new one drops it)
-    bool scriptSeen = false;                   // a scripted MDX / MDY ran (tests have no capture)
     uint64_t lastLog = 0;
 } mcam;
 
-// One frame's delta at a time: a delta the camera did not take (blend, recenter, lock-on, a script camera) is
-// dropped, not saved up for later. The first frames after the capture starts are skipped (the switch to relative
-// mode can report the cursor's jump as motion).
-void MouseCameraFrame(const Sample& s, bool fishing, bool toolDrag) {
+// One frame's delta at a time: a delta the camera did not take (blend, recenter, a script camera) is dropped, not
+// saved up for later. The first frames after the capture starts are skipped (the switch to relative mode can report
+// the cursor's jump as motion).
+void MouseCameraFrame(const Sample& s) {
     static bool wasCaptured = false;
     static int settle = 0;
     const bool captured = kb.captured.load(std::memory_order_relaxed);
     if (captured && !wasCaptured) settle = 2;
     wasCaptured = captured;
-    const bool on = !s.ui && !fishing && RuntimeConfigFile::MouseCamera(true) && (captured || s.scriptMouse);
-    kb.mouseTool.store(fishing || toolDrag, std::memory_order_relaxed);
-    if (s.scriptMouse) mcam.scriptSeen = true;
-    mcam.zoomOk = !s.ui && !fishing && RuntimeConfigFile::MouseCamera(true) && (captured || mcam.scriptSeen);
+    const bool on = !s.ui && RuntimeConfigFile::MouseCamera(true) && (captured || s.scriptMouse);
     mcam.dyaw = 0;
     mcam.dpitch = 0;
-    if (on && toolDrag) {   // the drag is the tool's swing: the camera holds still, the held auto swing runs out
-        if (mcam.hold > 0) mcam.hold--;
-        mcam.fracYaw = mcam.fracPitch = 0;
-        return;
-    }
     if (!on) {
         mcam.hold = 0;
         mcam.fracYaw = mcam.fracPitch = 0;
@@ -737,7 +620,8 @@ void MouseCameraFrame(const Sample& s, bool fishing, bool toolDrag) {
     const double k = kLookRadPerPx * RuntimeConfigFile::MouseCameraSensitivity(1.0f) * kBamPerRad;
     const double inv = RuntimeConfigFile::MouseCameraInvertY(false) ? -1.0 : 1.0;
     // play/camera.js: yaw -= dx, pitch (elevation) += dy. The game's yaw is the bearing look-at -> eye like the
-    // port's; its pitch is the negated elevation.
+    // port's; its pitch is the negated elevation. ^[inferred: same sign as UC2's GWCameraManager, from PosToPolar
+    // 8000f368; the turning direction on screen is not checked on OPUA]
     mcam.fracYaw += -s.mousePxX * k;
     mcam.fracPitch += -s.mousePxY * k * inv;
     const int32_t iy = static_cast<int32_t>(mcam.fracYaw), ip = static_cast<int32_t>(mcam.fracPitch);
@@ -749,78 +633,8 @@ void MouseCameraFrame(const Sample& s, bool fishing, bool toolDrag) {
 }
 
 // Pitch for a mouse step, as an orbit camera does it: the delta is added in signed space (stored pitch s > 0 = eye
-// below the look-at), then held at the limits instead of wrapping. The game's own limit is a symmetric +-row+0x28
-// (85 deg for Solo). Under the horizon, GWCameraSolo::Update's floor clamp / occlusion pull the eye back up and
-// re-polarise the pitch every frame. Pushed on past about 35 deg (0x1945 on flat Sunny deck, 2026-11-28 trace), the
-// re-polarised eye flips over the player: pitch 0x1945 -> 0xE2ED, the "snap to bird's-eye". A pitch the game itself
-// put past a limit (slope push, collision) is left alone; the mouse only cannot push it further out.
-//
-// Ground zoom (as in Breath of the Wild / Mario Odyssey): under the horizon the follow camera comes closer instead of
-// sinking into the floor, so it keeps tilting up toward the sky. After the game's rotation step the Solo wrapper caps
-// the distance mgr+0x238 so the eye stays kFloorGap above the player's floor (look-at = row offset y above it; the
-// game's own floor clamp is +0.5), but never nearer than kMinHoriz horizontally (IsEyeInsideTarget: target radius
-// 0.8 + 0.4). Both together give the mouse's downward limit atan2(offY - kFloorGap, kMinHoriz), at most
-// kMouseLowLimit (32.7 deg for offset 1.5 -> 30 deg). Once the zoom has engaged it owns the distance in both
-// directions: dist = min(target, floor-safe distance at this pitch), target = UpdateRotation's f1. So raising the
-// camera zooms straight back out (the game's own dist += 0.02 (target - dist) took ~5 s and felt stuck) and hands
-// back to the game at the angle where the eye clears the floor at the target distance. On uneven ground the game's
-// floor clamp and occlusion still have the last word.
-constexpr int32_t kMouseLowLimit = 0x1555;   // 30 deg under the horizon at most (Solo); Subject keeps its row limit
-constexpr float kFloorGap = 0.6f;
-constexpr float kMinHoriz = 1.4f;
-
-float ReadF32(uint32_t at) {
-    const uint32_t bits = Memory::Read32(at);
-    float v;
-    std::memcpy(&v, &bits, 4);
-    return v;
-}
-
-// Look-at height above the followed node (SoloData row +0x04, 1.5 for row 0).
-float SoloOffsetY(uint32_t row) {
-    const float y = ToolPtr(row) ? ReadF32(row + 0x04) : 1.5f;
-    return std::isfinite(y) && y > kFloorGap + 0.1f && y < 10.0f ? y : 1.5f;
-}
-
-int32_t SoloLowLimit(uint32_t row) {
-    const double lim = std::atan2(SoloOffsetY(row) - kFloorGap, kMinHoriz) * kBamPerRad;
-    return std::min(kMouseLowLimit, static_cast<int32_t>(lim));
-}
-
-// Sets the follow camera's distance while it looks up from below the horizon; returns the distance written (0 =
-// untouched). target = the distance the game is easing toward (UpdateRotation's f1).
-// Engages only while the mouse is turning the camera (hold > 0): the game puts the eye under the horizon by itself
-// (slopes, and after a save load the Sunny deck read pitch 0x71C7 with nothing pressed), and a zoom that engaged on such
-// a pitch never released and left the camera close to the player for good (2026-11-28).
-float GroundZoom(uint32_t mgr, uint32_t row, float target) {
-    if (!mgr || !mcam.zoomOk.load()) { mcam.zoomed = false; return 0; }
-    if (mgr != mcam.zoomMgr) { mcam.zoomed = false; mcam.zoomMgr = mgr; }
-    const float cur = ReadF32(mgr + 0x238);
-    if (!std::isfinite(cur) || cur <= 0.0f) { mcam.zoomed = false; return 0; }
-    if (!std::isfinite(target) || target <= 0.0f || target > 50.0f) target = std::max(cur, 4.5f);
-    const int32_t v = static_cast<int32_t>(Memory::Read32(mgr + 0x230) & 0xFFFFu);
-    int32_t s = v <= 0x8000 ? v : v - 0x10000;
-    if (s > 0x4000) s = 0x8000 - s;     // past the vertical: the same elevation seen from the other side
-    if (s < -0x4000) s = -0x8000 - s;
-    double safe = 1e9;   // floor-safe distance at this pitch (unbounded at or above the horizon)
-    if (s > 0) {
-        const double a = s / kBamPerRad;
-        safe = std::max(kMinHoriz / std::cos(a), (SoloOffsetY(row) - kFloorGap) / std::sin(a));
-    }
-    if (mcam.zoomed) {
-        // Follow the pitch back out; release once the floor no longer limits the target distance.
-        const float d = static_cast<float>(std::min<double>(target, safe));
-        if (safe >= target) mcam.zoomed = false;
-        if (d != cur) WriteF32(mgr + 0x238, d);
-        return d;
-    }
-    if (safe >= cur || mcam.hold.load() <= 0) return 0;
-    mcam.zoomed = true;
-    const float d = static_cast<float>(safe);
-    WriteF32(mgr + 0x238, d);
-    return d;
-}
-
+// below the look-at), then held at the limits instead of wrapping. A pitch the game itself put past a limit is left
+// alone; the mouse only cannot push it further out.
 uint32_t StepPitch(uint32_t pitch0, int32_t dp, int32_t up, int32_t down) {
     const int32_t v0 = static_cast<int32_t>(pitch0 & 0xFFFFu);
     const int64_t s0 = v0 <= 0x8000 ? v0 : v0 - 0x10000;
@@ -831,20 +645,34 @@ uint32_t StepPitch(uint32_t pitch0, int32_t dp, int32_t up, int32_t down) {
     return static_cast<uint32_t>(s) & 0xFFFFu;
 }
 
-// Adds the pending delta to the manager's angles; returns the manager (0 when there is none or it is blending).
-uint32_t ApplyMouseCamera(uint32_t rowPtrField, const char* what, bool solo) {
+// Mouse low limit of the follow camera: the eye at distance d stays kFloorGap above the floor under a look-at
+// offY above the feet.
+int32_t SoloLowLimit(uint32_t params, uint32_t cam) {
+    float offY = GuestPtr(params) ? ReadF32(params + 0x1C) : 1.5f;
+    if (!std::isfinite(offY) || offY <= kFloorGap + 0.1f || offY > 10.f) offY = 1.5f;
+    float dist = ReadF32(cam + 0x5C);
+    if (!std::isfinite(dist) || dist <= 0.1f || dist > 100.f) dist = 3.3f;
+    const double r = std::min(1.0, static_cast<double>(offY - kFloorGap) / dist);
+    return std::min(kMouseLowLimit, static_cast<int32_t>(std::asin(r) * kBamPerRad));
+}
+
+// Adds the pending delta to the camera's angles when the mode update is about to rotate it freely; returns true when
+// it did (or would have, with no delta).
+bool ApplyMouseCamera(uint32_t cam, bool solo) {
     const int32_t dy = mcam.dyaw.exchange(0), dp = mcam.dpitch.exchange(0);
-    const uint32_t bc = Memory::Read32(kBattleCameraPtr);
-    if (!ToolPtr(bc)) return 0;
-    const uint32_t mgr = Memory::Read32(bc + 0x14);
-    if (!ToolPtr(mgr) || Memory::Read32(mgr + 0x150) != 0 || (Memory::Read32(mgr + 0xB8) & 1)) return 0;
-    if (dy == 0 && dp == 0) return mgr;
-    const uint32_t row = Memory::Read32(rowPtrField);
-    const int32_t limit = ToolPtr(row) ? static_cast<int32_t>(Memory::Read32(row + 0x28)) : 0x3C71;
-    uint32_t yaw0 = Memory::Read32(mgr + 0x234), pitch0 = Memory::Read32(mgr + 0x230);
-    // A pitch past the vertical (the game left 0x71C7 = 160 deg after a save load on the Sunny deck, 2026-11-28) is
-    // first rewritten as the same eye position: elevation 180 deg - p seen from yaw + 180 deg. StepPitch's +-90 deg
-    // clamp otherwise turned the first mouse step into a straight overhead (or underneath) view.
+    if (!GuestPtr(cam) || Memory::Read32(kBattleCameraPtr) != cam) return false;
+    const uint32_t flags = Memory::Read32(cam + 0x10);
+    if (Memory::Read32(cam + 0x1C) == 0 || Memory::Read32(cam + 0xA8) != 0 ||
+        static_cast<int32_t>(Memory::Read32(cam + 0x7C)) > 0 || (flags & (1u | 0x1000u | 0x10000u | 0x10000000u)))
+        return false;
+    if (dy == 0 && dp == 0) return true;
+    const uint32_t params = Memory::Read32(kCameraParamPtr);
+    const int32_t limit = GuestPtr(params) ? static_cast<int32_t>(Memory::Read32(params + (solo ? 0x44u : 0x78u)))
+                                           : (solo ? 0x3C71 : 0x1555);
+    const int32_t up = limit > 0 && limit < 0x4000 ? limit : (solo ? 0x3C71 : 0x1555);
+    uint32_t yaw0 = Memory::Read32(cam + 0x58), pitch0 = Memory::Read32(cam + 0x54);
+    // A pitch past the vertical is first rewritten as the same eye position: elevation 180 deg - p seen from
+    // yaw + 180 deg, so StepPitch's +-90 deg clamp does not turn the first step into a straight overhead view.
     {
         const int32_t v = static_cast<int32_t>(pitch0 & 0xFFFFu);
         const int32_t sp = v <= 0x8000 ? v : v - 0x10000;
@@ -854,135 +682,42 @@ uint32_t ApplyMouseCamera(uint32_t rowPtrField, const char* what, bool solo) {
         }
     }
     const uint32_t yaw = (yaw0 + static_cast<uint32_t>(dy)) & 0xFFFFu;
-    const int32_t up = limit > 0 && limit < 0x4000 ? limit : 0x3C71;
-    const uint32_t pitch = StepPitch(pitch0, dp, up, solo ? std::min(up, SoloLowLimit(row)) : up);
-    Memory::Write32(mgr + 0x234, yaw);
-    Memory::Write32(mgr + 0x230, pitch);
+    const uint32_t pitch = StepPitch(pitch0, dp, up, solo ? std::min(up, SoloLowLimit(params, cam)) : up);
+    Memory::Write32(cam + 0x58, yaw);
+    Memory::Write32(cam + 0x54, pitch);
     if (g.trace && kb.frame - mcam.lastLog >= 30) {
         mcam.lastLog = kb.frame;
-        RT_LOG(RT_TAG_HLE) << "[opuc] mouse camera (" << what << "): yaw 0x" << std::hex << yaw0 << " -> 0x" << yaw
-                           << " pitch 0x" << pitch0 << " -> 0x" << pitch << std::dec << " dist "
-                           << ReadF32(mgr + 0x238) << std::endl;
+        RT_LOG(RT_TAG_HLE) << "[opua] mouse camera (" << (solo ? "solo" : "subject") << "): yaw 0x" << std::hex << yaw0
+                           << " -> 0x" << yaw << " pitch 0x" << pitch0 << " -> 0x" << pitch << std::dec << " dist "
+                           << ReadF32(cam + 0x5C) << std::endl;
     }
-    return mgr;
+    return true;
 }
 
 } // namespace
 
-extern "C" void OpucMouseCam_SoloUpdateRotation(CpuContext* ctx) {
-    uint32_t mgr = 0;
-    const uint32_t vel = ctx->gpr[4];
-    uint32_t vx = 0, vz = 0;
-    bool held = false;
-    const uint32_t soloRowField = ctx->gpr[3] + 0x68;
-    const float targetDist = static_cast<float>(ctx->fpr[1].d);   // f1 = the distance the game eases toward
+// BattleCamera mode 0 update (r3 = the BattleCamera): the follow camera.
+extern "C" void OpuaMouseCam_SoloUpdate(CpuContext* ctx) {
+    const uint32_t cam = ctx->gpr[3];
+    g_fieldCamFrame.store(kb.frame + 1, std::memory_order_relaxed);
     try {
-        mgr = ApplyMouseCamera(soloRowField, "solo", true);
-        held = mgr && mcam.hold.load() > 0;
-        if (held) {
-            Memory::Write32(mgr + 0xB8, Memory::Read32(mgr + 0xB8) | 0x2000u);
-            vx = Memory::Read32(vel);
-            vz = Memory::Read32(vel + 8);
-            Memory::Write32(vel, 0);
-            Memory::Write32(vel + 8, 0);
-        }
-    } catch (...) { held = false; }
-    GuestFunctions::NextTranslation(0x804CAE14)(ctx);
-    OpucDev::TestFieldFrame(*ctx);
-    if (held) {
-        // Update reads |vel| after the call (the rail branch): give it the real velocity back.
-        try { Memory::Write32(vel, vx); Memory::Write32(vel + 8, vz); } catch (...) {}
-    }
-    // After the game's rotation and distance step, before Update places the eye (PolarToPos).
-    try {
-        const float d = GroundZoom(mgr, Memory::Read32(soloRowField), targetDist);
-        static const bool traceCam = std::getenv("OPUC_TRACE_CAMERA") != nullptr;
-        if (traceCam && mgr && kb.frame % 30 == 0)
-            RT_LOG(RT_TAG_HLE) << "[opuc] camera solo: pitch 0x" << std::hex << (Memory::Read32(mgr + 0x230) & 0xFFFFu)
-                               << " yaw 0x" << (Memory::Read32(mgr + 0x234) & 0xFFFFu) << std::dec << " dist "
-                               << ReadF32(mgr + 0x238) << " target " << targetDist << " zoomOk " << mcam.zoomOk.load()
-                               << " zoomed " << mcam.zoomed << " hold " << mcam.hold.load() << std::endl;
-        if (d > 0 && g.trace && kb.frame % 15 == 0)
-            RT_LOG(RT_TAG_HLE) << "[opuc] mouse camera ground zoom: pitch 0x" << std::hex
-                               << (Memory::Read32(mgr + 0x230) & 0xFFFFu) << std::dec << " dist " << d << " target "
-                               << targetDist << (mcam.zoomed ? "" : " (released)") << std::endl;
+        if (ApplyMouseCamera(cam, true) && mcam.hold.load() > 0)
+            Memory::Write32(cam + 0x10, Memory::Read32(cam + 0x10) | 0x2000u);
     } catch (...) {}
+    GuestFunctions::NextTranslation(kSoloUpdate)(ctx);
 }
-REGISTER_NATIVE_WRAPPER_AS(0x804CAE14, OpucMouseCam_SoloUpdateRotation, "OpucMouseCam_SoloUpdateRotation");
+REGISTER_NATIVE_WRAPPER_AS(0x8000A83C, OpuaMouseCam_SoloUpdate, "OpuaMouseCam_SoloUpdate");  /*uc2:804CAE14*/
 
-extern "C" void OpucMouseCam_SubjectUpdate(CpuContext* ctx) {
-    try { ApplyMouseCamera(ctx->gpr[3] + 0x64, "subject", false); } catch (...) {}
-    GuestFunctions::NextTranslation(0x804CC718)(ctx);
+// BattleCamera mode 1 update (r3 = the BattleCamera): the first-person camera.
+extern "C" void OpuaMouseCam_SubjectUpdate(CpuContext* ctx) {
+    g_fieldCamFrame.store(kb.frame + 1, std::memory_order_relaxed);
+    try { ApplyMouseCamera(ctx->gpr[3], false); } catch (...) {}
+    GuestFunctions::NextTranslation(kSubjectUpdate)(ctx);
 }
-REGISTER_NATIVE_WRAPPER_AS(0x804CC718, OpucMouseCam_SubjectUpdate, "OpucMouseCam_SubjectUpdate");
+REGISTER_NATIVE_WRAPPER_AS(0x8000BEDC, OpuaMouseCam_SubjectUpdate, "OpuaMouseCam_SubjectUpdate");  /*uc2:804CC718*/
 
-// The tools' CanEnter (r3 = pMoveNode; its sub-user work = *(*(r3) + 0x18), the CharaDigup / CharaCapture work) and
-// CharaDigup::Update (r3 = work): remember the owner CharaObj, so the virtual remote knows a tool is in the hand.
-namespace {
-void ToolSeen(uint32_t work) {
-    if (!ToolPtr(work)) return;
-    const uint32_t ch = Memory::Read32(work + 0x13E8);
-    if (ToolPtr(ch)) { tool.chara.store(ch); tool.seen.store(kb.frame); }
-}
-void ToolTraceEnter(const char* what, uint32_t work, uint32_t ret) {
-    if (!g.trace || !ToolPtr(work)) return;
-    const uint32_t flags = Memory::Read8(work + 0x6C + 0x1320), rec = Memory::Read32(work + 0x68);
-    if (flags || ret)
-        RT_LOG(RT_TAG_HLE) << "[opuc] tool: " << what << " gesture " << flags << " -> " << ret << " ("
-                           << (rec == kRecordsPickaxe ? "pickaxe" : rec == kRecordsNet ? "net" : "?") << ")" << std::endl;
-}
-uint32_t MoveNodeWork(uint32_t node) {
-    if (!ToolPtr(node)) return 0;
-    const uint32_t n0 = Memory::Read32(node);
-    return ToolPtr(n0) ? Memory::Read32(n0 + 0x18) : 0;
-}
-}  // namespace
-
-extern "C" void OpucTool_DigupCanEnter(CpuContext* ctx) {
-    const uint32_t work = MoveNodeWork(ctx->gpr[3]);
-    try { ToolSeen(work); } catch (...) {}
-    GuestFunctions::NextTranslation(0x800326C4)(ctx);
-    try { ToolTraceEnter("pickaxe CanEnter", work, ctx->gpr[3]); } catch (...) {}
-}
-REGISTER_NATIVE_WRAPPER_AS(0x800326C4, OpucTool_DigupCanEnter, "OpucTool_DigupCanEnter");
-
-extern "C" void OpucTool_CaptureCanEnter(CpuContext* ctx) {
-    const uint32_t work = MoveNodeWork(ctx->gpr[3]);
-    try { ToolSeen(work); } catch (...) {}
-    GuestFunctions::NextTranslation(0x8002FD88)(ctx);
-    try { ToolTraceEnter("net CanEnter", work, ctx->gpr[3]); } catch (...) {}
-}
-REGISTER_NATIVE_WRAPPER_AS(0x8002FD88, OpucTool_CaptureCanEnter, "OpucTool_CaptureCanEnter");
-
-extern "C" void OpucTool_DigupUpdate(CpuContext* ctx) {
-    try { ToolSeen(ctx->gpr[3]); } catch (...) {}
-    GuestFunctions::NextTranslation(0x800310F0)(ctx);
-}
-REGISTER_NATIVE_WRAPPER_AS(0x800310F0, OpucTool_DigupUpdate, "OpucTool_DigupUpdate");
-
-// WiiMotion::Update(wm) 800269a0: its callers are the nets' CanEnter body (80030d48), the pickaxe's CanEnter
-// (800326c4), CharaDigup::Update (800310F0) and CharaFishing::Update. A tool's WiiMotion sits at work +0x6C with the
-// motion records at work +0x68, so the records tell a pickaxe / net call from the fishing one. Marks the tool as held
-// and traces every gesture the game publishes for it.
-extern "C" void OpucTool_WiiMotionUpdate(CpuContext* ctx) {
-    const uint32_t wm = ctx->gpr[3], work = wm - 0x6C;
-    uint32_t rec = 0;
-    try {
-        rec = ToolPtr(work) ? Memory::Read32(work + 0x68) : 0;
-        if (rec == kRecordsPickaxe || rec == kRecordsNet) { ToolSeen(work); }
-    } catch (...) {}
-    GuestFunctions::NextTranslation(0x800269A0)(ctx);
-    try {
-        if (g.trace && (rec == kRecordsPickaxe || rec == kRecordsNet)) {
-            const uint32_t gesture = Memory::Read8(wm + 0x1320);
-            if (gesture) RT_LOG(RT_TAG_HLE) << "[opuc] tool: gesture " << gesture << " published (" << (rec == kRecordsNet ? "net" : "pickaxe") << ")" << std::endl;
-        }
-    } catch (...) {}
-}
-REGISTER_NATIVE_WRAPPER_AS(0x800269A0, OpucTool_WiiMotionUpdate, "OpucTool_WiiMotionUpdate");
-
-
-// WPADProbe (802d0e00): channel 0 has a remote with a Nunchuk (WPAD_DEV_FREESTYLE = 1), the others nothing.
+// WPADProbe 802cb554 /*uc2:802d0e00*/: channel 0 has a remote with a Nunchuk (WPAD_DEV_FREESTYLE = 1), the others
+// nothing. ALPadWii::Read 80283228 stores the type at pad +0x4320 and ConvertKpadToRaw reads the stick only for 1.
 extern "C" int32_t WPADProbe_OPUC(uint32_t chan, uint32_t typePtr) {
     if (chan != 0) {
         if (typePtr) Memory::Write32(typePtr, 0xFD);  // WPAD_DEV_NOT_FOUND
@@ -991,12 +726,13 @@ extern "C" int32_t WPADProbe_OPUC(uint32_t chan, uint32_t typePtr) {
     if (typePtr) Memory::Write32(typePtr, 1);
     return 0;
 }
-PPC_NATIVE_OVERRIDE(802D0E00, WPADProbe_OPUC, int32_t, (uint32_t chan, uint32_t typePtr), (chan, typePtr));
+PPC_NATIVE_OVERRIDE(802CB554, WPADProbe_OPUC, int32_t, (uint32_t chan, uint32_t typePtr), (chan, typePtr));  /*uc2:802D0E00*/
 
-// KPADRead (8031225c): one call per game frame for channel 0, none for the others. It returns about 3.3 samples
-// a call (10 every 3 frames), as the real remote's 200 Hz KPAD does: the fishing rod's WiiMotion counts samples
-// (AnalyzeSwing's quiet < 12, the gesture timers), so the accelerometer has to arrive at the game's rate. Sample 0
-// is the newest; every sample carries the same buttons and stick.
+// KPADRead 801c9e58 /*uc2:8031225c*/ (chan, buf, length; returns the sample count): one call per game frame from
+// ALPadWii::Read for channel 0 (length 16), and one KPADRead(0, stack buffer of 0x88 bytes, 1) at boot (802866b0,
+// right after KPADInit 801ca570). It returns about 3.3 samples a call (10 every 3 frames), as the real remote's
+// 200 Hz KPAD does: WiiMotion::Update 8004b754 runs once per sample of the last read, so the accelerometer has to
+// arrive at the game's rate. Sample 0 is the newest; every sample carries the same buttons and stick.
 extern "C" int32_t KPADRead_OPUC(uint32_t chan, uint32_t buf, uint32_t length) {
     if (!g.init) Init();
     if (chan != 0 || buf == 0 || length == 0) return 0;
@@ -1006,95 +742,58 @@ extern "C" int32_t KPADRead_OPUC(uint32_t chan, uint32_t buf, uint32_t length) {
     sampleAcc -= n;
     n = std::clamp(n, 1, static_cast<int>(std::min<uint32_t>(length, 16)));
     const Sample s = Poll();
-    OpucDev::Tick();  // the Dev Debug switches held each frame (dev_pages.cpp)
-    uint32_t hold = s.hold;
+    const uint32_t hold = s.hold;
 
-    // Fishing owns A, B, D-pad Right and the accelerometer while the player fishes (fishing_pc.cpp).
-    static uint32_t lastPhysHold = 0;
-    static bool lastShake = false;
-    OpucFishing::PadIn fin = s.fish;
-    fin.cast = (s.hold & kA) != 0;
-    fin.quitEdge = (s.hold & kB) && !(lastPhysHold & kB);
-    fin.hookEdge = (s.shake && !lastShake) || s.shakePulse;
-    fin.sx = s.sx;
-    fin.sy = s.sy;
-    lastPhysHold = s.hold;
-    lastShake = s.shake;
-    static std::vector<OpucFishing::V3> fishAcc;
-    OpucFishing::PadOut fo;
-    const bool fishing = OpucFishing::Frame(fin, n, fishAcc, fo);
-    if (fishing) {
-        hold &= ~(kA | kB);
-        if (fo.A) hold |= kA;
-        if (fo.B) hold |= kB;
-        if (fo.right) hold |= kRight;
-    }
-
-    // A held pickaxe / net owns the shake key and the accelerometer (ToolFrame); the vacuum keeps the shake. The mouse
-    // turns the camera unless the shake key is held: then its drag is the swing.
-    const bool toolOn = !fishing && ToolFrame(s, n);
-    MouseCameraFrame(s, fishing, toolOn && s.toolKey);
-    const Vec3 ra = RemoteAccel(s.shake && !fishing && !toolOn, s.shakePulse && !fishing && !toolOn, kb.frame);
+    MouseCameraFrame(s);
+    const Vec3 ra = RemoteAccel(s.shake, s.shakePulse, kb.frame);
     const Vec3 na = NunchukAccel(s.nunchukShake, kb.frame);
-    float raValue = 0;
-    // acc_speed (+0x1C) is |acc - previous sample|: WiiMotion's still-sample test reads it (0 < speed < 0.02).
+    // acc_speed (+0x1C) is |acc - previous sample|; WiiMotion::AnalyzeSample reads it with acc_value (+0x18).
     static Vec3 prevAcc{0.f, -1.f, 0.f};
-    std::vector<Vec3> acc(static_cast<size_t>(n), ra);
-    if (fishing)
-        for (int i = 0; i < n; ++i)
-            if (static_cast<size_t>(n - 1 - i) < fishAcc.size()) { const OpucFishing::V3& f = fishAcc[n - 1 - i]; acc[i] = {f.x, f.y, f.z}; }
-    if (toolOn)
-        for (int i = 0; i < n; ++i)
-            if (static_cast<size_t>(n - 1 - i) < tool.acc.size()) { const OpucFishing::V3& f = tool.acc[n - 1 - i]; acc[i] = {f.x, f.y, f.z}; }
     std::vector<float> speed(static_cast<size_t>(n), 0.f);
     for (int i = n - 1; i >= 0; --i) {   // oldest (n - 1) to newest (0)
-        const Vec3& v = acc[i];
-        speed[i] = std::sqrt((v.x - prevAcc.x) * (v.x - prevAcc.x) + (v.y - prevAcc.y) * (v.y - prevAcc.y) + (v.z - prevAcc.z) * (v.z - prevAcc.z));
-        prevAcc = v;
+        speed[i] = std::sqrt((ra.x - prevAcc.x) * (ra.x - prevAcc.x) + (ra.y - prevAcc.y) * (ra.y - prevAcc.y) +
+                             (ra.z - prevAcc.z) * (ra.z - prevAcc.z));
+        prevAcc = ra;
     }
+    const float raValue = std::sqrt(ra.x * ra.x + ra.y * ra.y + ra.z * ra.z);
     for (int i = 0; i < n; ++i) {
         const uint32_t e = buf + static_cast<uint32_t>(i) * kKpadStatusSize;
         for (uint32_t o = 0; o < kKpadStatusSize; o += 4) Memory::Write32(e + o, 0);
         Memory::Write32(e + 0x00, hold);
         Memory::Write32(e + 0x04, i == 0 ? hold & ~g.lastHold : 0);   // trig (the newest sample)
         Memory::Write32(e + 0x08, i == 0 ? g.lastHold & ~hold : 0);   // release
-        const Vec3& v = acc[i];
-        const float value = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
-        if (i == 0) raValue = value;
-        WriteF32(e + 0x0C, v.x);
-        WriteF32(e + 0x10, v.y);
-        WriteF32(e + 0x14, v.z);
-        WriteF32(e + 0x18, value);                     // acc_value
+        WriteF32(e + 0x0C, ra.x);
+        WriteF32(e + 0x10, ra.y);
+        WriteF32(e + 0x14, ra.z);
+        WriteF32(e + 0x18, raValue);                   // acc_value
         WriteF32(e + 0x1C, speed[i]);                  // acc_speed
+        // +0x20 pointer pos (0, 0) = the screen centre; +0x5E dpd_valid_fg 0: no pointer.
         Memory::Write8(e + 0x5C, 1);                   // dev_type: Nunchuk attached
         Memory::Write8(e + 0x5D, 0);                   // wpad_err: none
         WriteF32(e + 0x60, s.sx);                      // Nunchuk stick (ConvertKpadToRaw negates y)
         WriteF32(e + 0x64, s.sy);
-        WriteF32(e + 0x68, na.x);
+        WriteF32(e + 0x68, na.x);                      // Nunchuk acc
         WriteF32(e + 0x6C, na.y);
         WriteF32(e + 0x70, na.z);
-        WriteF32(e + 0x74, std::sqrt(na.x * na.x + na.y * na.y + na.z * na.z));
+        WriteF32(e + 0x74, std::sqrt(na.x * na.x + na.y * na.y + na.z * na.z));  // Nunchuk acc_value
     }
     if (g.trace) {
         if (hold != g.lastHold || s.ui != g.lastUi)
-            RT_LOG(RT_TAG_HLE) << "[opuc] input hold=0x" << std::hex << hold << std::dec << " ui=" << s.ui
-                               << " stick=(" << s.sx << "," << s.sy << ")" << (fishing ? " fishing" : "")
-                               << " cm=0x" << std::hex << Memory::Read32(0x8069766Cu) << " camp=0x"
-                               << (Memory::Read32(0x8069766Cu) ? Memory::Read32(Memory::Read32(0x8069766Cu) + 0x30Cu) : 0)
-                               << std::dec << std::endl;
+            RT_LOG(RT_TAG_HLE) << "[opua] input hold=0x" << std::hex << hold << std::dec << " ui=" << s.ui
+                               << " stick=(" << s.sx << "," << s.sy << ") camera mode " << CameraMode() << std::endl;
         if (raValue >= 3.0f && g.lastAccValue < 3.0f)
-            RT_LOG(RT_TAG_HLE) << "[opuc] input shake pulse acc_value=" << raValue << std::endl;
+            RT_LOG(RT_TAG_HLE) << "[opua] input shake pulse acc_value=" << raValue << std::endl;
     }
     g.lastHold = hold;
     g.lastUi = s.ui;
     g.lastAccValue = raValue;
     return n;
 }
-PPC_NATIVE_OVERRIDE(8031225C, KPADRead_OPUC, int32_t, (uint32_t chan, uint32_t buf, uint32_t length), (chan, buf, length));
+PPC_NATIVE_OVERRIDE(801C9E58, KPADRead_OPUC, int32_t, (uint32_t chan, uint32_t buf, uint32_t length), (chan, buf, length));  /*uc2:8031225C*/
 
 // Mouse camera capture, once per presented frame from settings_overlay::Draw (the thread that pumps SDL events, so
-// the SDL window calls are safe): relative mouse mode while the field has the controls (no menu, window or pause
-// process: the scheme's "ui" flag is clear), the game window has the keyboard focus, the runtime overlay does not
+// the SDL window calls are safe): relative mouse mode while the field has the controls (the follow / first-person
+// camera runs: the scheme's "ui" flag is clear), the game window has the keyboard focus, the runtime overlay does not
 // own input and Alt is not held. Menus get the cursor back.
 void OpucInput_UpdateMouseCapture() {
     static SDL_Window* captured = nullptr;
@@ -1109,16 +808,16 @@ void OpucInput_UpdateMouseCapture() {
     static bool noFocusLogged = false;
     if (g.trace && field && !focus && !noFocusLogged) {
         noFocusLogged = true;
-        RT_LOG(RT_TAG_HLE) << "[opuc] mouse camera: field, but the window has no keyboard focus (not captured)" << std::endl;
+        RT_LOG(RT_TAG_HLE) << "[opua] mouse camera: field, but the window has no keyboard focus (not captured)" << std::endl;
     }
     if (want && captured != focus) {
         if (captured) SDL_SetWindowRelativeMouseMode(captured, false);
         captured = SDL_SetWindowRelativeMouseMode(focus, true) ? focus : nullptr;
-        if (g.trace) RT_LOG(RT_TAG_HLE) << "[opuc] mouse camera: captured" << (captured ? "" : " (failed)") << std::endl;
+        if (g.trace) RT_LOG(RT_TAG_HLE) << "[opua] mouse camera: captured" << (captured ? "" : " (failed)") << std::endl;
     } else if (!want && captured) {
         SDL_SetWindowRelativeMouseMode(captured, false);
         captured = nullptr;
-        if (g.trace) RT_LOG(RT_TAG_HLE) << "[opuc] mouse camera: released" << std::endl;
+        if (g.trace) RT_LOG(RT_TAG_HLE) << "[opua] mouse camera: released" << std::endl;
     }
     kb.captured.store(captured != nullptr, std::memory_order_relaxed);
 }

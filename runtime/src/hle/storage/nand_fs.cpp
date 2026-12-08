@@ -90,11 +90,13 @@ std::string CurrentNandDataDir() {
     return path;
 }
 
-// OPUC: the SDK's working directory NAND_currentDir (0x805C4A60, nandGenerateAbsPath 802c91b4 / nandChangeDir
+// OPUA: the SDK's working directory s_currentDir (0x803AA1E0 in .data, initial "/"; NANDInit 8030e704 fills it at
+// 8030e848, NANDGetCurrentDir 8030efec copies it (lis/subi at 8030f030/8030f03c), nandChangeDir updates it). UC2:
+// NAND_currentDir 0x805C4A60, nandGenerateAbsPath 802c91b4 / nandChangeDir
 // 802c9524) lives in guest memory and is changed by OPUC's translated NANDChangeDirAsync (SoundSe::NandWriteTmpFile
 // switches to /tmp, SaveNandWorker::EnsureDataDir back to the home dir). Native NAND calls must resolve relative
 // paths against it too, or the save lands in /tmp.
-constexpr uint32_t kOpucNandCurrentDirAddr = 0x805C4A60u;
+constexpr uint32_t kOpucNandCurrentDirAddr = kOpucNandCurrentDirAddress;  // OPUA 0x803AA1E0 /*uc2:805C4A60*/
 std::string CurrentNandWorkingDir() {
     std::string dir;
     try {

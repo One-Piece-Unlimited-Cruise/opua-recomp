@@ -45,7 +45,6 @@ extern "C" void PAD_HLE_SetRumbleEnabled(bool enabled);
 #include <aurora/aurora.h>
 #include <aurora/gfx.h>
 
-void OpucDev_DrawOverlays();  // hle/opuc/dev_pages.cpp: the Dev State text and Remote graph
 void OpucInput_UpdateMouseCapture();  // hle/opuc/wiimote_opuc.cpp: relative mouse mode on the field (mouse camera)
 
 extern "C" int g_gxFrameCount;
@@ -861,32 +860,6 @@ void DrawTopBar() {
     }
 
     if (ImGui::BeginMenu("Game")) {
-        bool devMenu = RuntimeConfigFile::DevMenuEnabled(true);
-        if (ImGui::Checkbox("Dev entry in the pause menu", &devMenu)) {
-            RuntimeConfigFile::SetDevMenu(devMenu);
-        }
-        ImGui::TextDisabled("Cheats and debug pages (not in the game). Takes effect the next time the pause menu opens.");
-        ImGui::Separator();
-        ImGui::TextUnformatted("Fishing (PC)");
-        bool remoteInput = RuntimeConfigFile::FishingRemoteInput(false);
-        if (ImGui::Checkbox("Remote input (the mouse moves the Wii Remote)", &remoteInput)) {
-            RuntimeConfigFile::SetFishingRemoteInput(remoteInput);
-        }
-        ImGui::TextDisabled("Off: Simple input. Hold the left mouse button for the cast power bar, release to cast.");
-        bool assist = RuntimeConfigFile::FishingAssist(true);
-        if (ImGui::Checkbox("Assist HUD (power bar, predicted distance, lean track)", &assist)) {
-            RuntimeConfigFile::SetFishingAssist(assist);
-        }
-        bool pcGuide = RuntimeConfigFile::FishingPcGuide(true);
-        if (ImGui::Checkbox("PC control pictures (keys and mouse instead of the Wii Remote)", &pcGuide)) {
-            RuntimeConfigFile::SetFishingPcGuide(pcGuide);
-        }
-        ImGui::Separator();
-        bool pcArt = RuntimeConfigFile::PcButtonArt(true);
-        if (ImGui::Checkbox("PC button art (tutorials, prompts, menu help)", &pcArt)) {
-            RuntimeConfigFile::SetPcButtonArt(pcArt);
-        }
-        ImGui::Separator();
         bool mouseCam = RuntimeConfigFile::MouseCamera(true);
         if (ImGui::Checkbox("Mouse camera (the mouse turns the field camera)", &mouseCam)) {
             RuntimeConfigFile::SetMouseCamera(mouseCam);
@@ -899,10 +872,8 @@ void DrawTopBar() {
         if (ImGui::Checkbox("Invert the mouse camera's vertical", &mouseInvert)) {
             RuntimeConfigFile::SetMouseCameraInvertY(mouseInvert);
         }
-        ImGui::TextDisabled("Captured on the field, freed in menus (hold Alt to free it). The fishing rod keeps the\n"
-                            "game's camera. With a pickaxe or net in the hand, a drag with the right button held\n"
-                            "swings the tool; otherwise the mouse turns the camera.");
-        ImGui::TextDisabled("Pictures already loaded keep their art until the game loads them again.");
+        ImGui::TextDisabled("Captured on the field, freed in menus (hold Alt to free it). Fishing keeps the game's\n"
+                            "own camera.");
         ImGui::EndMenu();
     }
 
@@ -1069,7 +1040,6 @@ void Draw() noexcept {
         DrawShaderCompilationStatus();
     }
     DrawFpsOverlay();
-    OpucDev_DrawOverlays();
     DrawTopBar();
     OpucInput_UpdateMouseCapture();
     DrawExitPrompt();

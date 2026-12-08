@@ -47,7 +47,7 @@ extern "C" uint32_t SCCheckStatus_HLE()
     return 0;
 }
 
-PPC_NATIVE_OVERRIDE(802CA80C /*mkw:801B0220*/, SCCheckStatus_HLE, uint32_t, (), ());
+PPC_NATIVE_OVERRIDE(8030A78C /*mkw:801B0220*/, SCCheckStatus_HLE, uint32_t, (), ());
 
 // 0x801B1BE4 -> SCGetAspectRatio()
 // Returns: 0 = 4:3, 1 = 16:9
@@ -56,7 +56,7 @@ extern "C" uint32_t SCGetAspectRatio_HLE()
     return RuntimeConfigFile::WidescreenEnabled(true) ? 1u : 0u;
 }
 
-PPC_NATIVE_OVERRIDE(802CC0D0 /*mkw:801B1BE4*/, SCGetAspectRatio_HLE, uint32_t, (), ());
+PPC_NATIVE_OVERRIDE(8030C050 /*mkw:801B1BE4*/, SCGetAspectRatio_HLE, uint32_t, (), ());
 
 // 0x801B1CAC -> SCGetEuRgb60Mode()
 // Returns: 0 = PAL50, 1 = PAL60/RGB60
@@ -68,17 +68,17 @@ extern "C" uint32_t SCGetEuRgb60Mode_HLE()
     return 1;
 }
 
-PPC_NATIVE_OVERRIDE(802CC198 /*mkw:801B1CAC*/, SCGetEuRgb60Mode_HLE, uint32_t, (), ());
+OPUC_UNBOUND(PPC_NATIVE_OVERRIDE, 801B1CAC, SCGetEuRgb60Mode_HLE, uint32_t, (), ());
 
 // Expose the selected emulated NAND identity through the SDK SC APIs.
 
 extern "C" uint32_t SCGetProductArea_HLE()
 {
-    return LookupProductRegion(MKW_GADDR(805C4E58 /*mkw:8029CEB0*/), 5, 13,
+    return LookupProductRegion(MKW_GADDR(803AA110 /*mkw:8029CEB0*/), 5, 13,
                                RuntimeConsoleIdentity::Current().area);
 }
 
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE, 801B23A0, SCGetProductArea_HLE, uint32_t, (), ());
+PPC_NATIVE_OVERRIDE(8030C5D4 /*mkw:801B23A0*/, SCGetProductArea_HLE, uint32_t, (), ());
 
 extern "C" uint32_t SCGetProductCode_HLE()
 {
@@ -108,11 +108,11 @@ OPUC_UNBOUND(PPC_NATIVE_OVERRIDE, 801B2460, SCGetProductSN_HLE, uint32_t, (uint3
 
 extern "C" uint32_t SCGetProductGameRegion_HLE()
 {
-    return LookupProductRegion(MKW_GADDR(805C4EA0 /*mkw:8029CEF8*/), 4, 5, /* OPUC: 5 regions (JP US EU KR CN) */
+    return LookupProductRegion(OPUC_TODO(MKW_GADDR, 8029CEF8), 4, 5, /* OPUC: 5 regions (JP US EU KR CN) */
                                RuntimeConsoleIdentity::Current().gameRegion);
 }
 
-PPC_NATIVE_OVERRIDE(802CC6F0 /*mkw:801B24C8*/, SCGetProductGameRegion_HLE, uint32_t, (), ());
+OPUC_UNBOUND(PPC_NATIVE_OVERRIDE, 801B24C8, SCGetProductGameRegion_HLE, uint32_t, (), ());
 
 // These stubs report every title as installed, so a title-installed check never fails.
 

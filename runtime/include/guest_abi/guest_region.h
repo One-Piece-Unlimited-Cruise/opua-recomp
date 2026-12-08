@@ -2,8 +2,8 @@
 
 // OPUA is a single-region (NTSC-U, RIPEAF) build: a guest address is the address in main.dol.
 //
-//   MKW_GADDR(80282A80 /*mkw:801A9E84*/)       guest function or data address used by HLE code
-//   MKW_GADDR_CT(80282A80 /*mkw:801A9E84*/)    same; spelled separately where a constant expression is needed
+//   MKW_GADDR(8018C91C /*mkw:801A9E84*/)       guest function or data address used by HLE code
+//   MKW_GADDR_CT(8018C91C /*mkw:801A9E84*/)    same; spelled separately where a constant expression is needed
 //
 // The /*mkw:...*/ comment records the upstream address tools/rebind-runtime.mjs mapped it from.
 
@@ -28,9 +28,10 @@ struct Facts {
 };
 
 // OPUA NTSC-U: game code 'RIPE' (title id 00010000-52495045), VI tv format 0 (NTSC), USA setting.txt defaults.
-// MEM1 arena lo 0x8045FA80 is NOT yet confirmed: it is ALIGN32 of the initial stack top 0x8045FA68 (__init_registers
-// r1 = bss end 0x8044FA68 + 0x10000), the same derivation that gave UC2's 0x806ADFC0. Confirm it from OPUA's OSInit
-// (BI2 branch) or a Dolphin boot before relying on it.
+// MEM1 arena lo 0x8045FA80, confirmed in OPUA's OSInit (801837bc): with no BootInfo arena lo and the BI2 debug flag
+// below 2 (retail), 8018391c-80183928 compute ALIGN32(0x8045FA68) (_stack_end: __init_registers r1 = bss end
+// 0x8044FA68 + 0x10000) and pass it to OSSetArenaLo (80184b94); otherwise __ArenaLo 0x80461A80. The arena hi
+// default is 0x81700000 (80183958). The runtime seeds 0x80000030 / 0x8000310C with this value (system_bridge.cpp).
 // Source: vault entities/disc-layout (game id, region) and entities/main-dol-layout (DOL, __init_registers).
 inline constexpr Facts kFacts = {"RIPEAF", 0x52495045u, 0u, 0x8045FA80u, "USA", "RVL-001(USA)", "LU", "NTSC", "US"};
 

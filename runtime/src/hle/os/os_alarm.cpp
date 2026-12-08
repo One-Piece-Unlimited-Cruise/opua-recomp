@@ -206,7 +206,7 @@ bool ProcessAlarmQueue(CpuContext* cpu, int maxToProcess)
                     cpu->gpr[5] = 0;
                     cpu->gpr[6] = 0;
                     cpu->gpr[7] = handler;
-                    MKW_GUEST_FUNC(8027999C /*mkw:801A0620*/)(cpu);
+                    MKW_GUEST_FUNC(801840C8 /*mkw:801A0620*/)(cpu);
                 }
 
                 if (handler != 0) {
@@ -342,7 +342,7 @@ extern "C" void OSSetAlarm_HLE_801a0870(CpuContext* ctx)
 
     OS__RestoreInterrupts_801a65d4(level);
 }
-PPC_NATIVE_OVERRIDE_VOID(80279BEC /*mkw:801A0870*/, OSSetAlarm_HLE_801a0870, (CpuContext* ctx), (ctx));
+PPC_NATIVE_OVERRIDE_VOID(80184318 /*mkw:801A0870*/, OSSetAlarm_HLE_801a0870, (CpuContext* ctx), (ctx));
 
 extern "C" void OS_HLE_ProcessAlarms(int maxToProcess)
 {
@@ -419,7 +419,7 @@ extern "C" void OS__SetPeriodicAlarm_801a08e0(CpuContext* ctx)
 
     cpu->gpr[3] = startHi;
     cpu->gpr[4] = startLo;
-    MKW_GUEST_FUNC(802838A8 /*mkw:801AADE0*/)(cpu);
+    MKW_GUEST_FUNC(8018D6EC /*mkw:801AADE0*/)(cpu);
     Memory::Write32(alarm + 0x20u, cpu->gpr[3]);
     Memory::Write32(alarm + 0x24u, cpu->gpr[4]);
 
@@ -427,11 +427,11 @@ extern "C" void OS__SetPeriodicAlarm_801a08e0(CpuContext* ctx)
     cpu->gpr[5] = 0;
     cpu->gpr[6] = 0;
     cpu->gpr[7] = handler;
-    MKW_GUEST_FUNC(8027999C /*mkw:801A0620*/)(cpu);
+    MKW_GUEST_FUNC(801840C8 /*mkw:801A0620*/)(cpu);
 
     cpu->gpr[3] = static_cast<uint32_t>(OS__RestoreInterrupts_801a65d4(level));
 }
 
 // Register the function
-PPC_NATIVE_OVERRIDE_VOID(80279C5C /*mkw:801A08E0*/, OS__SetPeriodicAlarm_801a08e0, (CpuContext* ctx), (ctx));
+PPC_NATIVE_OVERRIDE_VOID(80184388 /*mkw:801A08E0*/, OS__SetPeriodicAlarm_801a08e0, (CpuContext* ctx), (ctx));
 

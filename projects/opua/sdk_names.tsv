@@ -1,0 +1,382 @@
+# Manual RVL SDK names for tools/build-function-map.mjs --project opua (highest priority after thunk families).
+# ADDR<TAB>Name<TAB>evidence (RIPEAF main.dol / Ghidra project opua only; never a row from another game)
+80004000	__check_pad3	lhz 0x800030e4 &0xeef ==0xeef -> b OSResetSystem 8018b478; called by __start at 80004180
+80004028	__set_debug_bba	li r0,1; stb r0,-0x6518(r13); called by __start at 800040c8
+80004034	__get_debug_bba	lbz r3,-0x6518(r13); __start tests ==1 then bl InitMetroTRK_BBA 801c28b4 (80004184-80004190)
+800042e0	__init_hardware	called by __start at 80004040; MSR|=FP, bl __OSPSInit 80183f80, __OSFPRInit 80182d2c, __OSCacheInit 801855f4
+80004304	__flush_cache	dcbst/sync/icbi loop over (addr,len) 80004318-8000432c, isync
+80182ad4	PPCMfmsr	mfmsr r3; blr
+80182adc	PPCMtmsr	mtmsr r3; blr
+80182ae4	PPCMfhid0	mfspr r3,HID0; blr
+80182aec	PPCMthid0	mtspr HID0,r3; blr
+80182af4	PPCMfl2cr	mfspr r3,L2CR; blr
+80182afc	PPCMtl2cr	mtspr L2CR,r3; blr
+80182b04	PPCMtdec	mtspr DEC,r3; blr
+80182b0c	PPCSync	sc; blr
+80182b14	PPCHalt	sync; nop; li r3,0; nop; b 80182b18
+80182b28	PPCMtmmcr0	mtspr MMCR0,r3; blr
+80182b30	PPCMtmmcr1	mtspr MMCR1,r3; blr
+80182b38	PPCMtpmc1	mtspr PMC1,r3; blr
+80182b40	PPCMtpmc2	mtspr PMC2,r3; blr
+80182b48	PPCMtpmc3	mtspr PMC3,r3; blr
+80182b50	PPCMtpmc4	mtspr PMC4,r3; blr
+80182b58	PPCMffpscr	stwu r1,-0x20; stfd f31; mffs f31 (dsy candidate PPCMffpscr)
+80182b78	PPCMtfpscr	follows PPCMffpscr in PPCArch.o (dsy candidate PPCMtfpscr)
+80182ba0	PPCMfhid2	mfspr r3,HID2; blr
+80182ba8	PPCMthid2	mtspr HID2,r3; blr
+80182bb0	PPCMfwpar	sync; mfspr r3,WPAR; blr
+80182bbc	PPCMtwpar	mtspr WPAR,r3; blr
+80182bc4	PPCDisableSpeculation	bl PPCMfhid0; ori r3,r3,0x200; bl PPCMthid0
+80182bec	PPCSetFpNonIEEEMode	mtfsb1 NI; blr
+80182c44	DBInit	stw 0x80000040 to r13-0x6620, __DBExceptionDestination phys addr to 0x80000048, flag r13-0x661c=1; first call of __start after init (80004158)
+80182e54	__OSGetIOSRev	reads 0xC0003140 (IOS version) and 0xC0003144 (build date BCD -> 2000+year) into an 8-byte struct
+8018352c	ReportOSInfo	OSReport "Revolution OS", "Kernel built : %s %s" ("Apr 24 2007","11:50:47"), "Console Type :" + OSGetConsoleType switch; called from OSInit
+801837bc	OSInit	__start bl at 8000415c; sets BootInfo/arenas (arena lo 8018391c), calls DVDInit 80190838 and SCInit 8030a6ec; loads the OS version pointer 80449170 at 80183a44
+80183e68	__OSSetExceptionHandler	lwz r5,-0x6608(r13) (exception table); lwzx old; stwx new; called by __OSInitAlarm with 8 at 80184098
+80183e7c	__OSGetExceptionHandler	lwz r4,-0x6608(r13); lwzx (bytes 808d99f8 546015ba 7c64002e 4e800020); __OSInitAlarm compares result with 80184750 at 8018407c
+80185094	DCEnable	sync; HID0|=0x4000
+801850a8	DCInvalidateRange	dcbi loop
+801850d4	DCFlushRange	dcbf loop + sc
+80185104	DCStoreRange	dcbst loop + sc
+80185134	DCFlushRangeNoSync	dcbf loop, no sc
+80185160	DCZeroRange	dcbz loop
+8018518c	ICInvalidateRange	icbi loop; sync; isync
+801851c0	ICFlashInvalidate	HID0|=0x800
+801851d0	ICEnable	isync; HID0|=0x8000
+801852b0	LCEnable	OSDisableInterrupts; __LCEnable 801851e4; OSRestoreInterrupts
+801852e8	LCDisable	dcbi 0x200 lines at 0xE0000000; clear HID2.LCE
+80185310	LCLoadBlocks	DMAU/DMAL ori 0x12
+80185334	LCStoreBlocks	DMAU/DMAL ori 0x2
+80185358	LCLoadData	128-block chunks -> LCLoadBlocks 80185310 (bl 801853a4/801853bc)
+801853f8	LCStoreData	128-block chunks -> LCStoreBlocks 80185334 (bl 80185444/8018545c)
+80185498	LCQueueWait	HID2 >>28 queue length compare loop
+801859dc	OSGetCurrentContext	lis r3,0x8000; lwz r3,0xd4(r3); blr; SelectThread bl at 8018c708
+80185a68	OSLoadContext	restores GPR/GQR/CR/LR/CTR/XER from OSContext, SRR0/SRR1 from 0x198/0x19c, rfi at 80185b3c
+80185b40	OSGetStackPointer	mr r3,r1; blr; __OSThreadInit bl at 8018c1d4 uses r3 as stack end
+80185ba8	OSClearContext	sth 0 to 0x1a0/0x1a2; clears 0x800000d8 if it equals ctx
+80185bcc	OSInitContext	SRR0=r4, SP=r5, SRR1=0x9032, r2/r13 saved, zero rest, b OSClearContext
+80185c88	OSDumpContext	0x2f0-byte frame, OSReport of 16 GPR pairs (loop 80185cc0-80185cf0), LR/SRR0...
+80185fb4	OSReport	varargs -> vprintf 801b0de4 (bl at 80186028)
+80186040	OSVReport	b vprintf 801b0de4
+801898b0	OSDisableInterrupts	clear MSR.EE, return old EE
+801898c4	OSEnableInterrupts	set MSR.EE, return old EE
+801898d8	OSRestoreInterrupts	set/clear EE from r3
+801898fc	__OSSetInterruptHandler	table r13-0x6570 lwzx/stwx
+80189910	__OSGetInterruptHandler	table r13-0x6570 lwzx
+801899e4	SetInterruptMask	static OSInterrupt.o; cntlzw dispatch tree on mask
+8018b0b8	OSShutdownSystem	INFERRED from call shape (no string); SCInit 8030a6ec / idle-mode check, state flags, __OSShutdownDevices(5 or 2) 8018af28 then 80186dd4 or 8018dc28 (__OSShutdownToSBY)
+8018b308	OSReturnToMenu	__OSShutdownDevices(5); then OSPanic("OSReset.c",0x34b,"OSReturnToMenu(): Falied to boot system menu") at 8018b3d0 (string 80379f64)
+8018b3dc	__OSReturnToMenu	name from its own panic string; OSPanic("OSReset.c",0x365,"__OSReturnToMenu(): Falied to boot...") (string 80379f94)
+8018b448	OSGetResetCode	803b3c40 valid flag ? code|0x80000000 : (0xCC003024)>>3
+8018b478	OSResetSystem	OSPanic "OSResetSystem() is obsoleted. It doesn't work any longer." (80379fc8)
+8018c118	DefaultSwitchThreadCallback	blr; initial value of SwitchThreadCallback 804491d0 (read_memory 804491d0 = 8018c118)
+8018c3a0	OSInitThreadQueue	stw 0 to 0x0/0x4; called by OSInitMessageQueue 8018a070/8018a078
+8018c3b0	OSGetCurrentThread	lis 0x8000; lwz r3,0xe4
+8018c3bc	OSDisableScheduler	Reschedule (r13-0x6550)++ under OSDisableInterrupts, returns old
+8018c3f8	OSEnableScheduler	Reschedule (r13-0x6550)-- under OSDisableInterrupts, returns old
+8018c49c	__OSGetEffectivePriority	min of base 0x2d4 and mutex-queue waiters 0x2f4 priorities
+8018c904	__OSReschedule	if RunQueueHint (r13-0x654c) -> b SelectThread(0)
+8018ce44	OSJoinThread	joinQueue 0x2e8 / state 8 / unlink from active list
+8018d590	SleepAlarmHandler	OSGetAlarmUserData 8018483c; OSResumeThread 8018cf84
+8018d5b4	OSSleepTicks	alarm + OSSuspendThread on current thread
+8018d668	OSGetTime	mftb TBU/TBL/TBU loop
+8018d680	OSGetTick	mftb TBL
+8018d97c	__OSGetIPCBufferHi	lwz r3,-0x6540(r13) (0x8044A500); IPCInit 801c5ea0 stores its result to IPCBufferHi 0x8044A9F0 and IPCCurrentBufferHi 0x8044A9E8
+8018d984	__OSGetIPCBufferLo	lwz r3,-0x7868(r13) (0x804491D8); IPCInit 801c5ea8 stores its result to IPCBufferLo 0x8044A9EC and IPCCurrentBufferLo 0x8044A9E4
+8018d98c	__OSInitIPCBuffer	-0x7868(r13)=*(0x80003130), -0x6540(r13)=*(0x80003134)
+8018de80	__OSVIDimReplyHandler	li r0,0; li r3,0; stw r0,-0x6524(r13); blr (bytes 38000000 38600000 900d9adc 4e800020)
+8018de90	__OSDefaultResetCallback	blr; stored to ResetCallback r13-0x651c by __OSInitSTM at 8018db44
+8018de94	__OSDefaultPowerCallback	blr; stored to PowerCallback r13-0x6520 by __OSInitSTM at 8018db3c
+8018f170	__init_user	__start bl at 80004194, right before main (800041a0) and the exit tail (800041a4); calls only 8018f190
+8018f190	__init_cpp	walks .ctors from 0x8034a120 (lis/subi at 8018f1a0) until a null entry
+8018fd38	__DVDFSInit	bootInfo=0x80000000 (-0x64bc), FstStart=*(0x80000038) (-0x64c0), MaxEntryNum=FstStart[2] (-0x64c8), FstStringStart (-0x64c4); called by DVDInit at 80190868
+80194c68	__DVDClearWaitingQueue	self-links 4 queues at 803ca110
+801953c8	__DVDGetAutoFatalMessaging	returns FatalFunc (r13-0x6428) != 0
+80195bbc	DVDLowClosePartition	DI ioctl 0x8c; error string "DVDLowClosePartition" 80386dc8
+80196c74	DVDLowClearCoverInterrupt	DI ioctl 0x86; error string 80387554
+80196de0	VIOnShutdown	VI shutdown callback (static OnShutdown in vi.c; prefixed name is a local choice): OSShutdownFunctionInfo 803877f8 = {80196de0, 127}, registered by VIInit at 80197f88
+80196f74	__VIRetraceHandler	installed by VIInit for interrupt 0x18 (80197f50 addi r4,r4,0x6f74 / 80197f74 bl 801898fc); increments retraceCount -0x634c(r13), calls PreCB/PostCB, wakes retraceQueue
+80197784	VISetPreRetraceCallback	swaps -0x6378(r13) under OSDisableInterrupts; __VIRetraceHandler calls that slot first (801970b4)
+801977c8	VISetPostRetraceCallback	swaps -0x637c(r13); __VIRetraceHandler calls it last (801974ac); game sets 80286600 from 802866b0
+80197b24	VIInit	IsInitialized guard -0x63f8(r13); programs VI regs from the taps table 803877c4; initialises HorVer 803ca570; game init 802866b0 calls it
+801991e8	VIGetRetraceCount	lwz r3,-0x634c(r13); blr
+8019937c	VIGetDTVStatus	returns VI reg 0xcc00206e & 1 under OSDisableInterrupts
+8019b848	AIRegisterDMACallback	swaps r13-0x62E0 (lwz 8019B860 / stw 8019B868) under OSDisableInterrupts 801898B0; __AXOutInit passes __AXOutAiCallback 8019D8CC (bl 8019DBE0)
+8019b908	AIStartDMA	sets bit 15 of 0xCC005036 (lhz 8019B90C, sth 8019B914); called by __AXOutInit at 8019DCAC
+8019b91c	AIStopDMA	clears bit 15 of 0xCC005036 (lhz 8019B920, sth 8019B928); called by __AXOutQuit 8019DCCC
+8019b930	AIGetDMABytesLeft	returns (0xCC00503A & 0x7FFF) << 5; called by __AXOutNewFrame at 8019D69C
+8019b940	AIGetDMAStartAddr	returns (0xCC005030 & 0x1FFF)<<16 | (0xCC005032 & 0xFFE0), inverse of AIInitDMA 8019B88C
+8019bad8	AIReset	only body: stw 0,-0x6318(r13) at 8019BADC (clears __AI_init_flag tested by AIInit 8019B974)
+8019bdb4	AXInit	loads AX version ptr 80449278 (-> 80388030 "<< RVL_SDK - AX ... Dec 18 2006") at 8019BDCC for OSRegisterVersion 80183FE4; calls __AXAllocInit, __AXVPBInit, __AXSPBInit, __AXAuxInit, __AXClInit, __AXOutInit(0); guard flag r13-0x62D8; called by 802BDC9C after AIInit(0)
+8019be08	AXQuit	clears the AXInit guard r13-0x62D8 and calls __AXOutQuit, __AXAllocQuit, __AXVPBQuit, __AXSPBQuit, __AXAuxQuit, __AXClQuit (reverse of AXInit)
+8019be50	__AXGetStackHead	returns __AXStackHead[prio] (803CA630 + 4*prio)
+8019be64	__AXServiceCallbackStack	pops r13-0x62D0 list, runs VPB callback (+0x10), __AXRemoveFromStack, pushes to free stack 803CA630; called by __AXOutNewFrame at 8019D704
+8019bf10	__AXAllocInit	zeroes __AXStackHead 803CA630[32] and __AXStackTail 803CA6B0[32] and r13-0x62D0; first call in AXInit
+8019bfc0	__AXAllocQuit	same body as __AXAllocInit; second call in AXQuit
+8019c070	__AXPushFreeStack	vpb->next = __AXStackHead[0]; head[0] = vpb; vpb->priority = 0; called per voice by __AXVPBInit
+8019c08c	__AXPushCallbackStack	vpb->next1 = r13-0x62D0; r13-0x62D0 = vpb
+8019c09c	__AXRemoveFromStack	unlinks a VPB from head/tail lists indexed by vpb->priority (+0x0C)
+8019c120	AXFreeVoice	__AXRemoveFromStack, sets sync dirty when state==1, __AXSetPBDefault 8019EB4C, push to free stack, under interrupts off
+8019c19c	AXAcquireVoice	pops free stack or steals lowest-priority voice (calls its callback +0x10), links into __AXStackHead[prio], stores callback/context, __AXSetPBDefault
+8019c31c	AXSetVoicePriority	__AXRemoveFromStack then relinks at __AXStackHead[param_2] and stores vpb->priority
+8019c3b8	__AXAuxInit	zeroes aux callbacks r13-0x6290/-0x6294/-0x6298 and contexts, buffer indices r13-0x62C0/-0x62C4/-0x62C8 = 0/1/2, clears 803CA740/803CB940/803CCB40
+8019c4cc	__AXAuxQuit	zeroes the three aux callbacks r13-0x6290/-0x6294/-0x6298
+8019c4e0	__AXGetAuxAInput	&803CA740[idx r13-0x62C0 * 0x600 bytes] if AuxA callback set, else 0; used for CL cmd 5/8 in __AXNextFrame
+8019c514	__AXGetAuxAOutput	803CA740 + r13-0x62C4 * 0x600
+8019c530	__AXGetAuxAInputDpl2	803CABC0 + r13-0x62C0 * 0x600 (4th 0x180 block); only in the DPL2 cmd 8 path of __AXNextFrame
+8019c550	__AXGetAuxAOutputDpl2R	803CA8C0 + r13-0x62C4 * 0x600
+8019c570	__AXGetAuxAOutputDpl2Ls	803CAA40 + r13-0x62C4 * 0x600
+8019c590	__AXGetAuxAOutputDpl2Rs	803CABC0 + r13-0x62C4 * 0x600
+8019c5b0	__AXGetAuxBInput	&803CB940[r13-0x62C0 * 0x600 bytes] if AuxB callback set; CL cmd 6/9
+8019c5e4	__AXGetAuxBOutput	803CB940 + r13-0x62C4 * 0x600
+8019c600	__AXGetAuxBInputDpl2	803CBDC0 + r13-0x62C0 * 0x600
+8019c620	__AXGetAuxBOutputDpl2R	803CBAC0 + r13-0x62C4 * 0x600
+8019c640	__AXGetAuxBOutputDpl2Ls	803CBC40 + r13-0x62C4 * 0x600
+8019c660	__AXGetAuxBOutputDpl2Rs	803CBDC0 + r13-0x62C4 * 0x600
+8019c680	__AXGetAuxCInput	&803CCB40[r13-0x62C0 * 0x480 bytes] if AuxC callback set; CL cmd 7
+8019c6b4	__AXGetAuxCOutput	803CCB40 + r13-0x62C4 * 0x480
+8019c6d0	__AXProcessAux	runs the AuxA/B/C callbacks on the r13-0x62C8 buffer set with DCInvalidate/DCFlush, then rotates the three indices mod 3; called by __AXOutNewFrame
+8019ca7c	AXRegisterAuxACallback	stores r13-0x6290 (cb) / r13-0x629C (ctx); callers 803109F4, 80310AC8, 803112AC, 80311578, 8033FA58, 8033FDE4
+8019cae0	AXRegisterAuxBCallback	stores r13-0x6294 / r13-0x62A0
+8019cb44	AXRegisterAuxCCallback	stores r13-0x6298 / r13-0x62A4
+8019cba8	AXGetAuxACallback	reads r13-0x6290 / r13-0x629C into *p1/*p2 (dsy candidate AXFXGetHooks is wrong)
+8019cbbc	AXGetAuxBCallback	reads r13-0x6294 / r13-0x62A0
+8019cbd0	AXGetAuxCCallback	reads r13-0x6298 / r13-0x62A4
+8019cbe4	__AXGetCommandListCycles	returns r13-0x6274, the cycle total __AXNextFrame accumulates (starts 0x1E83)
+8019cbec	__AXGetCommandListAddress	returns 803CD8C0 + 0x80*r13-0x6268, flips the double buffer, sets the write ptr r13-0x626C; its result is mailed after 0xBABE0080 (8019D6D0..8019D6F4)
+8019cc1c	__AXNextFrame	writes the AX command list: 0 SETUP(studio), 1/2/3 by mode, 4 PROCESS(__AXPB), 5/6/7 or 8/9 aux, 10 compressor (table 0x80388120), 13 WM output, 11/12 output, 14 END; DCFlush 0x80
+8019d5dc	__AXClInit	r13-0x6270 mode=0, CL buffer 803CD8C0, compressor r13-0x6278=1, master/aux return volumes 0x8000
+8019d618	__AXClQuit	empty; called by AXQuit
+8019d61c	AXSetMode	stores r13-0x6270 (0 stereo, 1 surround, 2 DPL2 as read by __AXNextFrame)
+8019d624	AXGetAuxAReturnVolume	returns u16 r13-0x627C (volume word of CL cmd 5/8)
+8019d62c	AXGetAuxBReturnVolume	returns u16 r13-0x627E (cmd 6/9)
+8019d634	AXGetAuxCReturnVolume	returns u16 r13-0x6280 (cmd 7)
+8019d63c	AXSetMasterVolume	clamps to 0x8000, stores u16 r13-0x627A (volume word of CL cmd 11/12)
+8019d654	AXSetAuxAReturnVolume	stores u16 r13-0x627C
+8019d65c	AXSetAuxBReturnVolume	stores u16 r13-0x627E
+8019d664	AXSetAuxCReturnVolume	stores u16 r13-0x6280
+8019d66c	__AXOutNewFrame	AIGetDMABytesLeft 8019D69C, __AXSyncPBs(0 or 0x5F50), __AXPrintStudio, mails 0xBABE0080 + CL address, __AXServiceCallbackStack, __AXProcessAux, user callback r13-0x6234, remote ring, __AXNextFrame, AIInitDMA
+8019d8cc	__AXOutAiCallback	registered with AIRegisterDMACallback at 8019DBE0; runs __AXOutNewFrame or DSPAssertTask(&__AXDSPTask 803CE720) at 8019D904 on state r13-0x6230
+8019d97c	__AXDSPResumeCallback	task +0x2C (stored 8019DA7C); runs __AXOutNewFrame when r13-0x6230 == 2, then r13-0x6260
+8019d9e4	__AXOutInitDSP	fills __AXDSPTask 803CE720 with ucode 803890E0 len u16 80449284, DRAM 803CE780/0x40/0xCD2, callbacks 8019D970/8019D97C/8019D9D0/8019D9E0; DSPAddTask at 8019DAA8; spins on r13-0x6238
+8019dad4	__AXOutInit	zeroes 803CE2A0/803CDFA0/803CDA00 and flushes, __AXOutInitDSP, AIRegisterDMACallback(__AXOutAiCallback), __AXNextFrame, AIInitDMA, AIStartDMA; param -> r13-0x6250
+8019dccc	__AXOutQuit	DSPCancelTask(&__AXDSPTask) at 8019DCF8, OSSleepThread(r13-0x6248) waiting for __AXDSPDoneCallback, AIStopDMA
+8019dd2c	AXRegisterCallback	swaps r13-0x6234 (frame callback called from __AXOutNewFrame); callers 803109F4/80310AC8
+8019dd70	AXRmtGetSamplesLeft	ring arithmetic on r13-0x6258/-0x625C/-0x6254 (size 0xB4, step 0x12)
+8019dd9c	AXRmtGetSamples	copies remote samples from 803CDA00 + chan*0x168 ring, DCInvalidate
+8019de60	AXRmtAdvancePtr	advances read index r13-0x625C mod r13-0x6254
+8019deb8	__AXGetStudio	returns 803CE7C0 (studio block; first CL SETUP argument in __AXNextFrame)
+8019dec4	__AXDepopFade	per-bus depop ramp for 96-sample buses (/0x60, clamp +-20)
+8019df30	__AXDepopFadeRmt	same for 18-sample remote buses (/0x12)
+8019df9c	__AXPrintStudio	applies __AXDepopFade/__AXDepopFadeRmt to the 12+8 hostSum words r13-0x61D4..-0x6220 into 803CE7C0, DCFlush 0x78; called by __AXOutNewFrame
+8019e114	__AXSPBInit	zeroes r13-0x6220..r13-0x61D4
+8019e16c	__AXSPBQuit	empty; called by AXQuit
+8019e170	__AXDepopVoice	accumulates PB dpop words +0x52..+0x68 and remote dpop +0xFA..+0x108 into r13-0x61D4.. sums
+8019e2dc	__AXGetNumVoices	returns r13-0x61C0 (count incremented per serviced voice)
+8019e2e4	__AXServiceVPB	per-voice sync of VPB +0x28 PB copy into __AXPB[vpb->index] (0x140 stride) by vpb->sync (+0x1C) bits
+8019e834	__AXSyncPBs	walks voices, calls __AXServiceVPB, DCFlush of __AXPB; arg 0 / 0x5F50 from __AXOutNewFrame 8019D6B8/8019D6C4
+8019eb44	__AXGetPBs	returns __AXPB r13-0x61D0 (= 803CE840); used as CL cmd 4 PROCESS address
+8019eb4c	__AXSetPBDefault	running=0, ITD off, sync=0x18A80024, lpf/biquad/remote/remote-iir off
+8019eb8c	__AXVPBInit	__AXMaxVoices r13-0x61C4 = 0x60 (li r0,0x60 at 8019EB98, stw 8019EBA8), __AXPB 803CE840, ITD 803D6040, __AXVPB 803D7840; falls through (b 8019EBBC) into the common init body
+8019ee44	__AXVPBQuit	zeroes r13-0x61D0/-0x61CC/-0x61C8/-0x61C4
+8019ee5c	AXSetVoiceState	u16 vpb+0x38 (pb.state), sync |= 4, depop flag +0x20 when stopping
+8019eecc	AXSetVoiceAddr	copies 0x10 bytes to vpb+0x96 (pb.addr), loop/ADPCM defaults by format 10 / 0x19, sync bits 0x8400
+8019efc4	AXGetLpfCoefs	(freq, *a0, *b0): b0 from cos/sqrt formula, a0 = 0x7FFF - b0
+8019f080	AXGetMaxVoices	returns r13-0x61C4
+8019f088	__AXGetCurrentProfile	profile ring r13-0x61B0 (enabled) / -0x61AC (index) / -0x61A8 (count) / -0x61A4 (buffer), 0x38-byte entries; __AXOutNewFrame copies 0x38 bytes into it
+8019f6c4	AXFXReverbHiGetMemSize	copies +0x158 to +0x114, b AXFXReverbHiExpGetMemSize 8019F7C0
+8019f6d0	AXFXReverbHiInit	maps the non-Exp params (+0x148..+0x15C) onto the Exp block, b AXFXReverbHiExpInit 8019F848
+8019f734	AXFXReverbHiShutdown	bl AXFXReverbHiExpShutdown 8019FAB4; return 1
+8019f758	AXFXReverbHiSettings	same mapping as AXFXReverbHiInit, b AXFXReverbHiExpSettings 8019F9E4
+8019f7bc	AXFXReverbHiCallback	single b 8019FB08 (AXFXReverbHiExpCallback)
+8019f7c0	AXFXReverbHiExpGetMemSize	sum of the delay-line lengths (8038B13C, 8038B260..8038B27C, pre-delay) *3 *4
+8019f9e4	AXFXReverbHiExpSettings	frees lines, re-runs AXFXReverbHiExpInit 8019F848, sets flag +0x10C bit 2
+801a06f0	AXFXDelayGetMemSize	(delay[0]+delay[1]+delay[2]) * 0x80 (+0x40..+0x48 ms * 32 samples * 4)
+801a070c	AXFXDelayInit	allocates three lines via r13-0x77B8 (AXFX alloc hook), __InitParams_Delay 801A0C40, flags +0x3C
+801a090c	AXFXDelaySettings	frees lines via r13-0x77B4, re-runs AXFXDelayInit 801A070C
+801a0a30	AXFXDelayShutdown	frees the three lines via r13-0x77B4
+801a0ac0	AXFXDelayCallback	96-sample loop over three channel delay lines with feedback/output gains >>7
+801a0c40	__InitParams_Delay	static __InitParams of AXFXDelay.c (name suffixed: AXFXReverbHiExp's __InitParams is already 801A03CC); validates feedback < 100 and output <= 100
+801a0d9c	AXFXSetHooks	stw r3,-0x77b8(r13) / stw r4,-0x77b4(r13) at 801A0D9C/801A0DA0
+801a0da8	AXFXGetHooks	reads r13-0x77B8 / r13-0x77B4 into *p1/*p2
+801a0dbc	DSPCheckMailToDSP	lhz 0xCC005000 >> 15
+801a0dcc	DSPCheckMailFromDSP	lhz 0xCC005004 >> 15
+801a0ddc	DSPReadMailFromDSP	(0xCC005004<<16)|0xCC005006
+801a0df0	DSPSendMailToDSP	sth to 0xCC005000 / 0xCC005002
+801a0ec4	DSPCheckInit	lwz r3,-0x61a0(r13); blr (__DSP_init_flag set by DSPInit 801A0EA8)
+801a0ecc	DSPAddTask	__DSP_insert_task, state=0, flags=1, __DSP_boot_task when first (lwz -0x6188 at 801A0F0C)
+801a0f3c	DSPCancelTask	task->flags |= 2 under interrupts off; called by __AXOutQuit 8019DCF8
+801a0f7c	DSPAssertTask	rude-task request on r13-0x6194/-0x6198, DSP int via 0xCC00500A when current task is running
+801a1038	__DSP_debug_printf	empty stub; DSPInit passes "DSPInit(): Build Date: %s %s" 8038B2C8 to it
+801a1088	__DSPHandler	registered by DSPInit (__OSSetInterruptHandler 7); dispatches mails 0xDCD10000..0xDCD10004 to task callbacks +0x28/+0x2C/+0x30/+0x34
+801a3338	__GXIsGPFifoReady	returns u8 -0x6157(r13) (GPFifoReady, cleared by __GXFifoInit 801a348c); called by __GXAbort 801a4460 and GXAbortFrame 801a45c4
+801a33d4	GXGetFifoCount	lwz r3,0x1c(r3); GXEndDisplayList 801a82dc uses it for the return value
+801a33dc	GXGetFifoWrap	lbz r3,0x20(r3); GXEndDisplayList 801a827c
+801a33e4	GXSetBreakPtCallback	swaps -0x614c(r13) under OSDisableInterrupts; that slot is the callback GXCPInterruptHandler 801a2ae4 calls on the breakpoint interrupt
+801a3c90	GXClearVtxDesc	GXData+0x14=0x200, +0x18=0, +0x524/+0x525=0, dirty 0x5fc|=8; game 80042130 calls it before GXSetVtxDesc
+801a40a8	GXSetArray	CP regs 0xA0+attr (base&0x3fffffff) and 0xB0+attr (stride); attr 0x19 folded to 10
+801a40e8	GXInvalidateVtxCache	writes FIFO byte 0x48 only
+801a4320	GXSetNumTexGens	genMode GXData+0x254 bits0-3, dirty|=0x2000004
+801a4344	GXSetMisc	switch on token: 1 -> GXData+0/2/4 (XF flush), 2 -> GXData+0x5f9, 3 -> GXData+0x5fa; GXInit 801a1d1c calls GXSetMisc(1,0)
+801a442c	GXResetWriteGatherPipe	loops on PPCMfwpar 80182bb0 &1, then PPCMtwpar(0x0c008000) at 801a444c
+801a4810	GXPixModeSync	BP write of GXData+0x22c (peCntrl), bpSentNot=0
+801a4834	GXPokeAlphaMode	peReg(-0x6178(r13))+6 = func<<8 | threshold
+801a4844	GXPokeAlphaRead	peReg+8 = (mode&3)|4
+801a485c	GXPokeAlphaUpdate	peReg+2 bit4
+801a48cc	GXPokeColorUpdate	peReg+2 bit3
+801a48e0	GXPokeDstAlpha	peReg+4 = enable<<8 | alpha
+801a48f8	GXPokeDither	peReg+2 bit2
+801a490c	GXPokeZMode	peReg+0 = update<<4 | func<<1 | enable
+801a4928	GXSetDrawSyncCallback	swaps -0x6128(r13), the callback GXTokenInterruptHandler 801a496c calls
+801a49f0	GXSetDrawDoneCallback	swaps -0x612c(r13), the callback GXFinishInterruptHandler 801a4a34 calls; game sets 80286638 from 802866b0
+801a4fb4	GXSetLineWidth	lpSize GXData+0x7c bits0-7 and 16-18, BP write
+801a4fe8	GXSetPointSize	GXData+0x7c bits8-15 and 19-21, BP write
+801a501c	GXEnableTexOffsets	suTs0 GXData+0x108+coord*4 bits18-19, BP write
+801a5058	GXSetCullMode	genMode bits14-15 (front/back swapped), dirty|=4
+801a5080	GXSetCoPlanar	genMode bit19, BP 0xfe080000 mask then genMode
+801a50b4	GXAdjustForOverscan	copies a 0x3c-byte GXRenderModeObj and shrinks fb/efb/xfb/vi sizes by 2*hor/ver
+801a51ec	GXSetDispCopySrc	GXData+0x230/0x234 = 0x49/0x4a words
+801a522c	GXSetTexCopySrc	GXData+0x240/0x244 = 0x49/0x4a words
+801a526c	GXSetDispCopyDst	GXData+0x238 = 0x4d stride word
+801a53ac	GXSetDispCopyFrame2Field	GXData+0x23c bits12-13, 0x24c bits cleared
+801a53cc	GXSetCopyClamp	GXData+0x23c and 0x24c bits0-1
+801a594c	GXSetDispCopyGamma	GXData+0x23c bits7-8
+801a5bf4	GXClearBoundingBox	BP 0x550003ff and 0x560003ff
+801a5c2c	GXInitLightAttn	stores 6 floats at GXLightObj+0x10..0x24
+801a5c48	GXInitLightPos	stores 3 floats at GXLightObj+0x28..0x30
+801a5c58	GXInitSpecularDir	half-vector from (-nx,-ny,1-nz) normalised into +0x34..0x3c, -n*large into +0x28..0x30
+801a5d64	GXInitSpecularDirHA	+0x28..0x30 = n*large (lfs -0x4f60(r2)), +0x34..0x3c = half-angle args
+801a5d90	GXInitLightColor	stw color at GXLightObj+0xc
+801a5e18	GXSetChanAmbColor	GXData+0xa8/0xac by channel 0..5, XF write
+801a5ef0	GXSetChanMatColor	GXData+0xb0/0xb4 by channel 0..5, XF write
+801a5fc8	GXSetNumChans	genMode bits4-6, dirty|=0x1000004
+801a65cc	GXInitTexObjWrapMode	texobj+0 bits0-3
+801a65e0	GXInitTexObjTlut	stw r4,0x18(r3)
+801a65e8	GXInitTexObjFilter	texobj+0 bit4 (mag) and bits5-7 via table r13-0x7758 (min)
+801a6610	GXGetTexObjFmt	lwz r3,0x14(r3)
+801a6618	GXGetTexObjMipMap	texobj+0x1f & 1
+801a6624	GXGetTexObjTlut	lwz r3,0x18(r3)
+801a67e4	GXInitTlutObj	+0 fmt<<10, +4 0x64000000|addr>>5, +8 u16 count
+801a6954	GXInitTlutRegion	0x65000000 | size<<10 | (tmem-0x80000)>>9; GXInit loops it at 0xc0000/0xe0000
+801a69bc	GXSetTexRegionCallback	swaps GXData+0x518
+801a69d0	GXSetTlutRegionCallback	swaps GXData+0x51c
+801a72bc	GXSetNumIndStages	genMode bits16-18, dirty|=6
+801a7324	GXSetTevIndWarp	GXSetTevIndirect(stage, ind, 0, signed?7:0, mtx, replace?6:0, replace?6:0, 0,0,0)
+801a7378	GXSetTevIndBumpST	three GXSetTevIndirect calls on stages n..n+2 with ITB_ST bias and matrices 5/9,6/10,7/11
+801a7484	GXSetTevIndBumpXYZ	GXSetTevIndirect(stage, ind, 0, 7, mtx, 0,0,0,0,0)
+801a74c8	__GXUpdateBPMask	empty function between GXSetTevIndBumpXYZ and __GXSetIndirectMask (RVL GXBump.c order); name by position, guess
+801a74cc	__GXSetIndirectMask	GXData+0x174 (bpMask) low byte, BP write; GXInit 801a1cd0 calls it with 0
+801a74fc	__GXFlushTextureState	BP write of GXData+0x174, bpSentNot=0; GXInit calls it before the GX_TOKEN setup
+801a75b4	GXSetTevColorIn	GXData+0x180+stage*4 bits0-15, immediate BP write
+801a75f4	GXSetTevAlphaIn	GXData+0x1c0+stage*4 bits4-15, immediate BP write
+801a7634	GXSetTevColorOp	GXData+0x180 op/bias/scale/clamp/regid, compare path for op>1
+801a768c	GXSetTevAlphaOp	GXData+0x1c0 same fields
+801a7804	GXSetTevKColorSel	ksel GXData+0x200+(stage>>1)*4 bits4-8 / 14-18
+801a7854	GXSetTevKAlphaSel	same reg bits9-13 / 19-23
+801a78a4	GXSetTevSwapMode	GXData+0x1c0 bits0-3 (ras_sel, tex_sel)
+801a795c	GXSetAlphaCompare	BP 0xF3 alpha compare word
+801a7b7c	GXSetNumTevStages	genMode bits10-13 = n-1, dirty|=4
+801a7ba0	GXSetFog	fog BP 0xEE..0xF2 with A/B/C computed from start/end/near/far
+801a7f40	GXSetColorUpdate	cmode0 GXData+0x220 bit3
+801a7f6c	GXSetAlphaUpdate	cmode0 GXData+0x220 bit4
+801a7f98	GXSetZMode	zmode GXData+0x228 bits0-4
+801a7fcc	GXSetZCompLoc	peCntrl GXData+0x22c bit6
+801a80a4	GXSetDither	cmode0 GXData+0x220 bit2
+801a80d0	GXSetDstAlpha	cmode1 GXData+0x224 bits0-8
+801a8100	GXSetFieldMask	BP 0x44 = odd<<1 | even
+801a81a4	GXBeginDisplayList	DisplayListFifo 803e0608, saves GXData to 803e0688, OldCPUFifo 803e0c88, GXData+0x5f8=1
+801a8254	GXEndDisplayList	restores CPU fifo, GXData+0x5f8=0, returns GXGetFifoCount unless GXGetFifoWrap
+801a8510	GXSetCurrentMtx	matIdxA GXData+0x80 bits0-5, dirty|=0x4000000
+801a8674	GXSetViewportJitter	GXData+0x544..0x558 floats, field adjust, dirty|=0x10000000
+801a86b0	GXSetViewport	GXData+0x544..0x558 floats, dirty|=0x10000000
+801a8744	GXSetScissorBoxOffset	BP 0x59 with +0x156 bias
+801a8780	GXSetClipMode	XF 0x1005 = mode
+801c4cdc	ISFS_CreateDir	IOS_Ioctl(__fsFd,3,buf,0x4c,0,0) (ioctl 3 = CreateDir); called by nandCreateDir 8030cdc8. Dolphin sig says ISFS_CreateFile (same shape), wrong
+801c4dd0	ISFS_CreateDirAsync	IOS_IoctlAsync(__fsFd,3,...,_isfsFuncCb); called by nandCreateDir and NANDSafeOpenAsync (/tmp/sys). Dolphin sig says ISFS_CreateFileAsync, wrong
+801c5594	ISFS_RenameAsync	IOS_IoctlAsync(__fsFd,8,buf,0x80,0,0,_isfsFuncCb); used by nandSafeCloseCallback 8030de6c
+801c5698	ISFS_GetUsageAsync	IOS_IoctlvAsync(__fsFd,0xc,1,2,...); used by NANDCheckAsync 8030f820
+801c57bc	ISFS_CreateFile	IOS_Ioctl(__fsFd,9,buf,0x4c,0,0) (ioctl 9 = CreateFile); called by nandCreate 8030c658
+801c58b0	ISFS_CreateFileAsync	IOS_IoctlAsync(__fsFd,9,...,_isfsFuncCb); called by nandCreate 8030c658
+801c5b24	ISFS_GetFileStats	IOS_Ioctl(fd,0xb,0,0,stats,8); called by NANDGetLength 8030cf6c
+801c5b58	ISFS_Seek	single branch to IOS_Seek 801c6ed8 (thunk)
+801c5be8	ISFS_Read	calls IOS_Read 801c6ae8 (cmd 3); called by NANDRead 8030cab8. Dolphin sig says ISFS_Write, wrong
+801c5c08	ISFS_ReadAsync	calls IOS_ReadAsync 801c69e8 with _isfsFuncCb; called by NANDReadAsync 8030cb20. Dolphin sig says ISFS_WriteAsync, wrong
+801c5cac	ISFS_Write	calls IOS_Write 801c6cf0 (cmd 4); called by NANDWrite 8030cb98
+801c5ccc	ISFS_WriteAsync	calls IOS_WriteAsync 801c6bf0; called by NANDWriteAsync 8030cc00
+801c5d70	ISFS_Close	single branch to IOS_Close 801c6940 (thunk); called by NANDClose 8030d748
+801c5df8	ISFS_ShutdownAsync	IOS_IoctlAsync(__fsFd,0xd,0,0,0,0,_isfsFuncCb); called by nandOnShutdown 8030e978
+801c5ed4	IPCReadReg	lwzx r3,0xCD000000,idx*4
+801c5ee4	IPCWriteReg	stwx r4,0xCD000000,idx*4
+801c5ef4	IPCGetBufferHi	lwz r3,-0x6058(r13) (IPCCurrentBufferHi 0x8044A9E8); ISFS_OpenLib 801c4a78 uses it as the upper bound
+801c5efc	IPCGetBufferLo	lwz r3,-0x605c(r13) (IPCCurrentBufferLo 0x8044A9E4); ISFS_OpenLib 801c4a70 rounds it up for the fs buffer
+801c5f04	IPCSetBufferLo	stw r3,-0x605c(r13); ISFS_OpenLib 801c4b30 (fsBuf+0x1540), IPCCltInit 801c63b0 (lo+0x800)
+801c5f0c	strnlen	byte scan bounded by r4, returns length (ipcclt.o, Dolphin sig)
+801c7940	iosAllocAligned	branch to __iosAlloc 801c773c; IOS_* call it as (hid -0x76fc(r13), 0x40, 0x20)
+801c9e58	KPADRead	KPADRead(chan, buf, n): called by the game pad reader 80283228 (KPADRead(*(this+0x5758), ...), then WPADProbe 802cb554 on the same channel) and 802866b0; calls the KPAD internals 801c7cf4/801c7ec8/801c8314/801c943c/801c9be0/801ca904
+801ca570	KPADInit	loads the KPAD version pointer 80449348 (-> 8038ca38 "<< RVL_SDK - KPAD ...") at 801ca87c (OSRegisterVersion)
+802c7e38	THPInit	loads the THP version pointer 80449d10 (-> 803a0818) at 802c7e44
+802ca060	WPADInit	loads the WPAD version pointer 80449d18 (-> 803a0860) at 802ca250
+802db89c	GKI_run	blr; gki_ppc.o after GKI_shutdown 802db7f4; called by BTA init 802dd7cc at 802dd874
+802db8a0	GKI_sched_lock	blr; paired with 802db8a4 in 802e08e8/802e0b24/802e0c14/802e0828/802e2f58
+802db8a4	GKI_sched_unlock	blr; pair of GKI_sched_lock
+802db8a8	GKI_delay	blr; BTA init spin loop 802dd7cc calls it with 100 and 2000
+802db950	GKI_get_taskid	li r3,2; blr
+802db958	GKI_enable	called right after GKI_init in 802dd7cc; decrements nest count at 0x340 of 803f.. block
+802db9c0	GKI_exception	blr; called from gki_buffer error paths 802da2a8/802da6e4/802da530
+802db9c4	GKI_os_malloc	dsy candidate; bl 802d54bc
+8030a78c	SCCheckStatus	reads status byte -0x5810(r13) (0x8044B230) at 8030a7a8; status 3 -> ParseConfBuf 8030ad40, sets 0; returns status
+8030b848	SCFindU8Item	item type check cmplwi r0,0x60 at 8030b8d4; used by SCGetAspectRatio/SCGetLanguage/...
+8030b91c	SCFindS8Item	same body as SCFindU8Item (type 0x60 at 8030b9a8); used only by SCGetDisplayOffsetH (signed clamp -0x20..0x20)
+8030b9f0	SCFindU32Item	item type check cmplwi r0,0xa0 at 8030ba7c; used by SCGetCounterBias (id 0) and SCGetBtDpdSensibility (id 0x1d)
+8030bac4	SCReplaceU8Item	calls SCReplaceIntegerItem 8030b730 with type 0x60
+8030c050	SCGetAspectRatio	SCFindU8Item(&v, 1) (li r4,0x1 at 8030c058; item 1 = IPL.AR in name table 803a9fd0), returns 0/1
+8030c118	SCGetIdleMode	SCFindByteArrayItem(p, 2, 9) (item 9 = IPL.IDL)
+8030c190	SCGetProgressiveMode	SCFindU8Item(&v, 0xe) (item 14 = IPL.PGS), default 0
+8030c1e4	SCGetScreenSaverMode	SCFindU8Item(&v, 0xf) (item 15 = IPL.SSV), default 1
+8030c29c	SCGetCounterBias	SCFindU32Item(&v, 0) (item 0 = IPL.CB), default 0x0b49d800
+8030c2dc	SCGetBtDeviceInfoArray	SCFindByteArrayItem(p, 0x461, 0x1c) (li r4,0x461 at 8030c2dc; item 28 = BT.DINF)
+8030c2e8	SCSetBtDeviceInfoArray	SCReplaceByteArrayItem(p, 0x461, 0x1c) (li r4,0x461 at 8030c2e8)
+8030c35c	SCGetWpadMotorMode	SCFindU8Item(&v, 0x1f) (li r4,0x1f at 8030c364; item 31 = BT.MOT), default 1
+8030c3b0	SCSetWpadMotorMode	SCReplaceU8Item(v, 0x1f) (li r4,0x1f at 8030c3b0)
+8030c3b8	SCGetWpadSensorBarPosition	SCFindU8Item(&v, 0x20) (li r4,0x20 at 8030c3c0; item 32 = BT.BAR), default 0
+8030c40c	SCGetWpadSpeakerVolume	SCFindU8Item(&v, 0x1e) (li r4,0x1e at 8030c414; item 30 = BT.SPKV), default 0x59, clamp 0x7f
+8030c460	SCSetWpadSpeakerVolume	SCReplaceU8Item(v, 0x1e) (li r4,0x1e at 8030c460)
+8030c658	nandCreate	(path,perm,attr,block,async,priv): nandGenerateAbsPath, nandIsPrivatePath unless priv, ISFS_CreateFile 801c57bc / ISFS_CreateFileAsync 801c58b0
+8030c780	NANDCreateAsync	nandCreate(...,async=1,priv=0) call at 8030c7d8; called by game 800443e8, 8016c328
+8030c7f8	NANDPrivateCreateAsync	nandCreate(...,async=1,priv=1) call at 8030c850; called by SC MyNandCallback 8030be78 and DVD cbForNandCreateDir 801950cc
+8030c920	NANDDeleteAsync	nandIsPrivatePath check then ISFS_DeleteAsync 801c54c4; called by game 800445ac, 8016c644
+8030cab8	NANDRead	ISFS_Read 801c5be8(info->fd,...)
+8030cb20	NANDReadAsync	ISFS_ReadAsync 801c5c08 with nandCallback 8030f0bc
+8030cb98	NANDWrite	ISFS_Write 801c5cac(info->fd,...)
+8030cc00	NANDWriteAsync	ISFS_WriteAsync 801c5ccc with nandCallback 8030f0bc
+8030cdc8	nandCreateDir	(path,perm,attr,block,async,priv): ISFS_CreateDir 801c4cdc / ISFS_CreateDirAsync 801c4dd0
+8030cef4	NANDPrivateCreateDirAsync	nandCreateDir(...,async=1 li r7,0x1 at 8030cf44, priv=1 li r8,0x1 at 8030cf48)
+8030cf6c	NANDGetLength	ISFS_GetFileStats 801c5b24(info->fd, stats), *len = stats[0]
+8030d29c	NANDGetStatusAsync	nandGetStatus 8030d0d4(path,stat,block,async=1,priv=0 li r7,0x0 at 8030d2f4); called by game 8016cbdc
+8030d320	NANDPrivateGetStatusAsync	nandGetStatus(...,async=1,priv=1 li r7,0x1 at 8030d378); called by SC MyNandCallback 8030bd8c
+8030d4c8	NANDOpen	nandOpen 8030d3b4(path,mode,0,async=0,priv=0 li r7,0x0 at 8030d510), stores fd, info+0x8a=1 at 8030d52c
+8030d554	NANDPrivateOpen	nandOpen(path,mode,0,async=0,priv=1 li r7,0x1 at 8030d59c); used by OS NANDBOOTINFO code 8018ef78
+8030d5e0	NANDOpenAsync	nandOpen(path,mode,block,async=1 li r6,0x1,priv=0 li r7,0x0 at 8030d634)
+8030d658	NANDPrivateOpenAsync	nandOpen(path,mode,block,async=1,priv=1 li r7,0x1 at 8030d6ac); SC reload 8030a99c, DVD 80195038
+8030d6d0	nandOpenCallback	stores fd, info+0x89=2, info+0x8a=1, calls block->callback
+8030d748	NANDClose	requires info+0x8a==1, ISFS_Close 801c5d70, sets 0x8a=2
+8030d7b4	NANDCloseAsync	requires info+0x8a==1, ISFS_CloseAsync 801c5d74 with nandCloseCallback 8030e04c
+8030d83c	NANDSafeOpenAsync	li r10,0x0 (priv=0) then falls into the private-flag body at 8030d844; accType at info+0x88, stage 0x89; ISFS_CreateDirAsync("/tmp/sys") for write modes
+8030d98c	nandSafeOpenCallback	stage machine on info+0x89 (1..7), sets info+0x8a=3 at 8030dc8c
+8030dd20	nandReadOpenCallback	read-only safe open: stores fd, sets info+0x8a=3
+8030dd98	NANDSafeCloseAsync	requires info+0x8a==3; accType 1 -> ISFS_CloseAsync(nandReadCloseCallback), 2/3 -> nandSafeCloseCallback
+8030de6c	nandSafeCloseCallback	close, ISFS_RenameAsync 801c5594 tmp->orig, ISFS_DeleteAsync; sets info+0x8a=4 at 8030df88
+8030dff0	nandReadCloseCallback	sets info+0x8a=4 at 8030e020
+8030e04c	nandCloseCallback	sets info+0x8a=2 at 8030e07c
+8030e704	NANDInit	state -0x57f0(r13) 0x8044B250 (1 busy, 2 done at 8030e890); ISFS_OpenLib; IOS_Open("/dev/es") 8030e794; ES GetTitleID ioctlv 0x20; _ES_GetDataDir into 0x8042D120 at 8030e82c; strcpy(currentDir 0x803AA1E0) at 8030e848; "Failed to set home directory"
+8030e978	nandOnShutdown	first word of OSShutdownFunctionInfo 803aa220 registered by NANDInit 8030e884; ISFS_ShutdownAsync 801c5df8 with a timeout
+8030ea50	nandChangeDir	(path,block,async,priv): ISFS_ReadDir/ReadDirAsync check, then strcpy into currentDir 0x803AA1E0
+8030ece4	NANDChangeDir	nandChangeDir(path,0,0,0) at 8030ed18; called by game 8016c74c
+8030edd8	NANDChangeDirAsync	nandChangeDir(path,block,1,0) at 8030ee10; called by game 80044340, 80044514
+8030eed0	nandChangeDirCallback	copies block+0x34 path into currentDir 0x803AA1E0 on success
+8030efec	NANDGetCurrentDir	state==2 check, strcpy(out, 0x803AA1E0) (lis/subi r4 at 8030f030/8030f03c)
+8030f068	NANDGetHomeDir	state==2 check, strcpy(out, 0x8042D120); called by game 8016c738
+8030f69c	nandGetHomeDir	returns &s_homeDir 0x8042D120
+8030f6a8	NANDInitBanner	memset(banner,0,0xf0a0), signature 'WIBN' (0x5749424e), copies title/subtitle (0x20 bytes each)
+8030f820	NANDCheckAsync	command 0x14 on block+0x7c, ISFS_GetUsageAsync 801c5698 over the dir list at 803aa320 ("/meta", ...) with nandUserAreaCallback; called by game 8016c260
+8030f8cc	nandUserAreaCallback	OSReport "Illegal status is detected at %s" with string "nandUserAreaCallback"; limits 0x400 blocks / 0x21 inodes (user) and 0x4400 / 4000 (system)

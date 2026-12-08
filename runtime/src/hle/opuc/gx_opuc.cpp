@@ -1,35 +1,66 @@
-// OPUC-only GX HLE: SDK GX paths OPUC uses that upstream (MKWii) never exercised.
+// OPUA-only GX HLE: SDK GX paths the engine depends on that upstream (MKWii) never exercised.
 #include "hle_stubs.h"
 #include "abi_bridge.h"
+#include "guest_function_imports.h"
 #include "memory.h"
 #include "ppc_runtime.h"
 #include "runtime_log.h"
-#include "hle/gx/gx_internal.h"
+#include "gx_worker.h"
+#include "hle/opuc/guest_call.h"
+#include "hle/opuc/opua_hle_switch.h"
 
 #include <dolphin/gx/GXManage.h>
 
-extern "C" void GX__FinishInterruptHandler_8016ed94();
+extern "C" void OS_HLE_YieldToReadyPeers(CpuContext* ctx);
 
 namespace {
-// GXSetDrawDoneCallback (802A107C) stores the callback here (r13-0x51dc); GX worker batch 2026-11-22.
-constexpr uint32_t kGxDrawDoneCallbackAddr = 0x806981C4u;
+constexpr uint32_t kGxSetDrawDoneAddr = 0x801A4778u;       /*uc2:802A0DF8*/
+// GXSetDrawDone clears this byte (stb at 801A47EC) and GXFinishInterruptHandler 801A4A34 sets it (801A4A60):
+// r13-0x6130. Same global as gx_internal.h kGxDrawDoneFlagAddr (MKWii 803867D8), kept here so this module does not
+// depend on the GX rebind batch.
+constexpr uint32_t kGxDrawDoneFlagOpua = 0x8044A910u;
+// GXSetDrawDoneCallback (801A49F0) stores the callback here (stw r30 at 801A4A10): r13-0x612C. /*uc2:806981C4*/
+constexpr uint32_t kGxDrawDoneCallbackAddr = 0x8044A914u;
+// GXFinishInterruptHandler ends with OSWakeupThread(8018D49C) on the PE thread queue r13-0x6138 (801A4A98-801A4A9C).
+// OPUA has no GXWaitDrawDone, so nothing sleeps there; the wake is kept so the HLE does what the handler does.
+constexpr uint32_t kOsWakeupThreadAddr = 0x8018D49Cu;
+constexpr uint32_t kGxPeQueueAddr = 0x8044A908u;
 }
 
-// GXSetDrawDone (802a0df8): the SDK writes BP 0x45000002 and returns; the GPU's PE "finish" interrupt later runs
-// __GXFinishInterruptHandler, which sets the draw-done flag and calls the draw-done callback. OPUC's frame loop
-// depends on that callback: ALSystemGC::InitGraphicsAndHandlers (803fc96c) registers 803fbfe8, which swaps the XFB
-// (VISetNextFrameBuffer / VISetBlack(0) / VIFlush) and sets the byte r13-0x6400 (0x80696F78) that
-// ALEngine::RunFrame (803fce04) spins on with OSSleepTicks(1). No PE interrupt is emulated, so the HLE drains the GX
-// work (aurora GXDrawDone) and runs what the interrupt would, synchronously.
-extern "C" void GXSetDrawDone_OPUC(CpuContext* ctx) {
+// GXSetDrawDone (801A4778): the SDK writes BP 0x45000002, flushes the FIFO, clears the draw-done flag and returns;
+// the GPU's PE "finish" interrupt later runs GXFinishInterruptHandler (801A4A34), which sets the flag, calls the
+// draw-done callback and wakes the PE thread queue (r13-0x6138). OPUA's frame loop depends on that callback:
+// the ALSystemGC graphics init 802866B0 registers 80286638 (bl GXSetDrawDoneCallback at 80286E1C), which calls
+// VISetNextFrameBuffer(r13-0x6328) / VISetBlack(0) / VIFlush, swaps the XFB pointers and sets the byte r13-0x6E41
+// (0x80449BFF, initial value 1) that the frame loop 80287298 busy-waits on at 802872F8 (lbz/cmpwi/beq, no sleep)
+// before it clears it and draws the next frame; that frame ends with GXSetDrawDone at 80287484. No PE interrupt is
+// emulated, so the HLE drains the GX work (aurora GXDrawDone) and runs what the interrupt would, synchronously.
+// OPUA has no GXDrawDone, GXWaitDrawDone or GXSetDrawSync (GX/VI rebind batch). Other GXSetDrawDone callers:
+// 80042130 (800422D8) and 8027B7DC (8027BDE4).
+// Switch: OPUA_HLE_GX_DRAWDONE=0 runs the translated GXSetDrawDone (opua_hle_switch.h).
+extern "C" void GXSetDrawDone_OPUA(CpuContext* ctx) {
+    static const bool enabled = OpuaHleEnabled("OPUA_HLE_GX_DRAWDONE");
+    if (!enabled) {
+        GuestFunctions::BaseTranslation(kGxSetDrawDoneAddr)(ctx);
+        return;
+    }
     GX_SYNC_INLINE();
-    try { Memory::Write8(kGxDrawDoneFlagAddr, 0); } catch (...) {}
+    try { Memory::Write8(kGxDrawDoneFlagOpua, 0); } catch (...) {}
     GXDrawDone();
-    GX__FinishInterruptHandler_8016ed94();
+    try { Memory::Write8(kGxDrawDoneFlagOpua, 1); } catch (...) {}  // what GXFinishInterruptHandler sets
     uint32_t callback = 0;
     try { callback = Memory::Read32(kGxDrawDoneCallbackAddr); } catch (...) {}
     if (callback != 0) {
         InvokeIndirectCpu(callback, ctx);
     }
+    OpucGuest::Call(*ctx, kOsWakeupThreadAddr, {kGxPeQueueAddr});
+    // Once-per-frame preemption point (see OS_HLE_YieldToReadyPeers). OPUA's main thread busy-waits for draw done in
+    // ALSystem_RunFrame (80287298, spin at 802872F8) and, on the loading screen, never blocks; its ALStream worker
+    // (an ALThreadGC OSThread of the same priority 16, waiting on the semaphore FetchDecodeAllAsync 802602ec signals)
+    // then never ran, and a new game stayed at NOW LOADING. OPUA_HLE_FRAME_YIELD=0 turns it off.
+    static const bool frameYield = OpuaHleEnabled("OPUA_HLE_FRAME_YIELD");
+    if (frameYield) {
+        OS_HLE_YieldToReadyPeers(ctx);
+    }
 }
-PPC_NATIVE_OVERRIDE_VOID(802A0DF8, GXSetDrawDone_OPUC, (CpuContext* ctx), (ctx));
+REGISTER_NATIVE_REPLACEMENT_AS(0x801A4778, GXSetDrawDone_OPUA, "GXSetDrawDone_OPUA");
