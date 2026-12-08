@@ -77,7 +77,7 @@ void RememberEfbCopyDestination(uint32_t addr, uint32_t size) {
 
 } // namespace
 
-void InvalidateEfbCopyDestinationsForRange(uint32_t addr, uint32_t size, bool keepCurrentFrameCopies) {
+void InvalidateEfbCopyDestinationsForRange(uint32_t addr, uint32_t size, int keepCopiesOfFrame) {
     if (size == 0) {
         return;
     }
@@ -100,12 +100,27 @@ void InvalidateEfbCopyDestinationsForRange(uint32_t addr, uint32_t size, bool ke
                 ++it;
                 continue;
             }
-            if (keepCurrentFrameCopies) {
+            static const bool traceTex = std::getenv("OPUC_TRACE_TEX") != nullptr;
+            if (keepCopiesOfFrame >= 0) {
                 const auto frameIt = g_efbCopyFrame.find(it->first);
-                if (frameIt != g_efbCopyFrame.end() && frameIt->second == g_gxFrameCount) {
+                if (frameIt != g_efbCopyFrame.end() && frameIt->second == keepCopiesOfFrame) {
+                    // OPUC_TRACE_TEX=1: count the copies a worker-time frame check would have retired.
+                    if (traceTex && keepCopiesOfFrame != g_gxFrameCount) {
+                        static uint32_t saved = 0;
+                        ++saved;
+                        if ((saved & (saved - 1)) == 0) {
+                            RT_LOGF(RT_TAG_GX, "tex-keep-late da=0x%08X copyFrame=%d workerFrame=%d saved=%u\n",
+                                    it->first, keepCopiesOfFrame, g_gxFrameCount, saved);
+                        }
+                    }
                     ++it;
                     continue;
                 }
+            }
+            if (traceTex) {
+                const auto frameIt = g_efbCopyFrame.find(it->first);
+                RT_LOGF(RT_TAG_GX, "tex-retire da=0x%08X copyFrame=%d keepFrame=%d now=%d\n", it->first,
+                        frameIt != g_efbCopyFrame.end() ? frameIt->second : -1, keepCopiesOfFrame, g_gxFrameCount);
             }
             retired.push_back(it->first);
             g_efbCopyFrame.erase(it->first);

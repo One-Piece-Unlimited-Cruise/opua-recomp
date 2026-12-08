@@ -374,13 +374,14 @@ GXTexObj* GetHostTexObj(uint32_t addr);
 GXTexObj* TryGetHostTexObj(uint32_t addr);
 GXTexObj* CreateHostTexObj(uint32_t addr);
 void MarkHostTexObjConstructed(uint32_t addr);
-// keepCurrentFrameCopies: the range was only cache-maintained (DCFlushRange / DCStoreRange / DCInvalidateRange), not
-// written; an EFB copy made to it during the current frame stays the texture source (see gx_copy.cpp).
-void MarkTexObjsDirtyForRange(uint32_t addr, uint32_t size, bool keepCurrentFrameCopies = false);
+// keepCopiesOfFrame: the range was only cache-maintained (DCFlushRange / DCStoreRange / DCInvalidateRange), not
+// written; an EFB copy made to it during that GX frame (g_gxFrameCount on the CPU thread at the maintenance call)
+// stays the texture source (see gx_copy.cpp). -1: retire every overlapping copy.
+void MarkTexObjsDirtyForRange(uint32_t addr, uint32_t size, int keepCopiesOfFrame = -1);
 // Invalidates GPU-only GXCopyTex results when guest CPU writes are made visible
 // over their destination. This is the allocation-reuse generation boundary
 // for copy textures; it must be called for every data-cache store/flush range.
-void InvalidateEfbCopyDestinationsForRange(uint32_t addr, uint32_t size, bool keepCurrentFrameCopies = false);
+void InvalidateEfbCopyDestinationsForRange(uint32_t addr, uint32_t size, int keepCopiesOfFrame = -1);
 GXTlutObj* CreateHostTlutObj(uint32_t addr);
 void MarkHostTlutObjConstructed(uint32_t addr);
 GXTlutObj* GetHostTlutObj(uint32_t addr);

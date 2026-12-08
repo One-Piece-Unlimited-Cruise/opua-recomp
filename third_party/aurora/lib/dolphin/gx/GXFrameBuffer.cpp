@@ -76,6 +76,33 @@ aurora::Vec2<uint32_t> scale_copy_dst(u32 logicalWidth, u32 logicalHeight) {
 } // namespace
 
 namespace {
+// GXCopyTex source at internal resolution. map_logical_scissor rounds the right and bottom edges by the pixel-centre
+// rule (ceil(edge - 0.5)); at a fractional scale that can take one host column or row the game's own viewport-filling
+// draw never reached. Stop instead at the last host pixel lying wholly inside the scaled source area. Seen in One
+// Piece Unlimited Adventure: its 64x64 lit-sphere copy at 939/640 = 1.467x carried a black last column, and the ground
+// shader's clamped sphere-map lookup turned it into black specks on the grass.
+aurora::gfx::ClipRect map_copy_src_rect(const aurora::gfx::ClipRect& src) noexcept {
+  auto rect = aurora::gx::map_logical_scissor(src);
+  if (g_gxState.viewportPolicy == AURORA_VIEWPORT_NATIVE) {
+    return rect;
+  }
+  const auto [logicalFbWidth, logicalFbHeight] = aurora::gx::logical_fb_size();
+  const auto [targetWidth, targetHeight] = aurora::gfx::get_render_target_size();
+  if (logicalFbWidth == 0 || logicalFbHeight == 0 || targetWidth == 0 || targetHeight == 0) {
+    return rect;
+  }
+  const float scaleX = static_cast<float>(targetWidth) / static_cast<float>(logicalFbWidth);
+  const float scaleY = static_cast<float>(targetHeight) / static_cast<float>(logicalFbHeight);
+  // The epsilon keeps an exact integer edge (640 -> 939.0) from flooring one pixel short through float error.
+  const auto right = static_cast<int32_t>(std::floor(static_cast<float>(src.x + src.width) * scaleX + 1e-3f));
+  const auto bottom = static_cast<int32_t>(std::floor(static_cast<float>(src.y + src.height) * scaleY + 1e-3f));
+  rect.width = std::clamp(right - rect.x, std::min(rect.width, 1), rect.width);
+  rect.height = std::clamp(bottom - rect.y, std::min(rect.height, 1), rect.height);
+  return rect;
+}
+} // namespace
+
+namespace {
 // Vertical copy filter taps from BP 0x53/0x54, folded to (prev, current, next) rows.
 std::array<u32, 3> copy_filter_taps() noexcept {
   const u32 f0 = g_gxState.bpRegCache[0x53];
@@ -156,7 +183,7 @@ void copy_disp(GXBool clear, u32 copyControl) noexcept {
 }
 
 void copy_tex(const void* dest, GXBool clear, u32 copyControl) noexcept {
-  const auto rect = map_logical_scissor(g_gxState.texCopySrc);
+  const auto rect = map_copy_src_rect(g_gxState.texCopySrc);
   const auto [dstWidth, dstHeight] = scale_copy_dst(g_gxState.texCopyDstWidth, g_gxState.texCopyDstHeight);
   const auto texCopyFmt = g_gxState.texCopyFmt;
   const auto [targetWidth, targetHeight] = aurora::gfx::get_render_target_size();
