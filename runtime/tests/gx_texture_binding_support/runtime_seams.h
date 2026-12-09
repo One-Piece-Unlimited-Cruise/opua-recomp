@@ -98,7 +98,7 @@ void BeginInline() { Sync(); ++detail::t_inlineDepth; }
 void EndInline() { --detail::t_inlineDepth; }
 } // namespace GxWorker
 
-void InvalidateEfbCopyDestinationsForRange(uint32_t address, uint32_t size) {
+void InvalidateEfbCopyDestinationsForRange(uint32_t address, uint32_t size, int /*keepCopiesOfFrame*/) {
     TextureBindingTest::retiredRanges.emplace_back(address, size);
 }
 extern "C" void GxNotifyDisplayListMemoryWrite(uint32_t, uint32_t) {}
