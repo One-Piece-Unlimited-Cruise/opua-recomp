@@ -3,6 +3,9 @@
 The hand-off between sessions. Read this first; update it last. One iteration of the loop is described in
 [LOOP.md](LOOP.md). Measured numbers live in the metrics block below (rewritten by `node programs/Recomp/tools/status.mjs`).
 
+**Release 0.9.0 (2026-12-09, tag `v0.9.0`).** First tagged release: boots to the title, plays the opening with sound
+and reaches player control on the island; saved-record loading (M7) and battles (M10) are not checked yet.
+
 **Baseline (2026-12-07, version 0.1.0, scaffold).** The recompilation targets One Piece Unlimited Adventure (NTSC-U
 `RIPEAF`, project `projects/opua/`). The code base is a copy of the tracked tree of *One Piece: Unlimited Recompilation
 Episode 2* 1.0.0 (Unlimited Cruise 2, `RIUPAF`), which itself began as the Unlimited Cruise 1 recompilation (0.9.10).

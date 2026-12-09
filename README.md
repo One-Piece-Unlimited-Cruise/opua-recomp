@@ -22,11 +22,11 @@ There is no emulator in the loop, no interpreter, no JIT and no PowerPC code at 
 ## What it does
 
 > [!WARNING]
-> Scaffold (0.1.0). This project starts from the Unlimited Cruise 2 recompilation (One Piece: Unlimited
-> Recompilation Episode 2, 1.0.0), which serves as its basis. Nothing is ported to `RIPEAF` yet: the game does not
-> build or boot. The features below are what the runtime and launcher provide for the Unlimited Cruise games; each one
-> still has to be ported and confirmed on `RIPEAF`. [STATUS.md](STATUS.md) has the milestone table, the current blocker
-> and the next steps.
+> Early release (0.9.0). The runtime is ported to `RIPEAF` from the Unlimited Cruise 2 recompilation (One Piece:
+> Unlimited Recompilation Episode 2, 1.0.0). A new game boots through the title screen and the opening cutscenes with
+> sound and reaches player control on the island. Loading a saved record, battles and later events are not checked
+> yet. Some features below were written for the Unlimited Cruise games and are not all confirmed on `RIPEAF`.
+> [STATUS.md](STATUS.md) has the milestone table, the current blocker and the next steps.
 
 **Translates `main.dol` ahead of time.** The game's PowerPC code becomes C++, and the build runs the game's own startup
 (OSInit, IOS, SYSCONF, DVD) natively.
