@@ -3,6 +3,10 @@
 The hand-off between sessions. Read this first; update it last. One iteration of the loop is described in
 [LOOP.md](LOOP.md). Measured numbers live in the metrics block below (rewritten by `node programs/Recomp/tools/status.mjs`).
 
+**Release 0.9.1 (2026-12-10, tag `v0.9.1`).** PC button art in menus, prompts and tutorials, the PC fishing controls,
+the pause menu's Cheats entry (General switches, Items grid with all 225 items) and dodge / sprint while locked on.
+Continuing a saved record reaches the camp (seen 2026-12-10). Battles (M10) and a real-enemy lock-on are not checked yet.
+
 **Release 0.9.0 (2026-12-09, tag `v0.9.0`).** First tagged release: boots to the title, plays the opening with sound
 and reaches player control on the island; saved-record loading (M7) and battles (M10) are not checked yet.
 

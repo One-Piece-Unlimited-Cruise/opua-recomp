@@ -22,10 +22,10 @@ There is no emulator in the loop, no interpreter, no JIT and no PowerPC code at 
 ## What it does
 
 > [!WARNING]
-> Early release (0.9.0). The runtime is ported to `RIPEAF` from the Unlimited Cruise 2 recompilation (One Piece:
+> Early release (0.9.1). The runtime is ported to `RIPEAF` from the Unlimited Cruise 2 recompilation (One Piece:
 > Unlimited Recompilation Episode 2, 1.0.0). A new game boots through the title screen and the opening cutscenes with
-> sound and reaches player control on the island. Loading a saved record, battles and later events are not checked
-> yet. Some features below were written for the Unlimited Cruise games and are not all confirmed on `RIPEAF`.
+> sound and reaches player control on the island, and continuing a saved record reaches the camp. Battles and later
+> events are not checked yet. Some features below were written for the Unlimited Cruise games and are not all confirmed on `RIPEAF`.
 > [STATUS.md](STATUS.md) has the milestone table, the current blocker and the next steps.
 
 **Translates `main.dol` ahead of time.** The game's PowerPC code becomes C++, and the build runs the game's own startup
