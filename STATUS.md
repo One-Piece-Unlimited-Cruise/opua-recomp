@@ -66,7 +66,7 @@ state is 0 (stagger). Not yet seen in a real fight: a Break Shot firing, enemies
 placeholders 195, 213, 214, 229) with their icons and the name / description panel, 7 pages, the cursor wrapping past
 the last / first row flips the page. A opens the game's count window as "Add how many?" (1-99, no "Is this OK?"),
 which grants through CharaManager::GrantItemById 800186E4 (cm, id, n, 0, 1); cells show the owned count. B goes back
-to the Cheats list, + closes the menu. The close callback is a native at 0x80004E00 (code cave CC-002). Vault
+to the Cheats list, + closes the menu. The close callback is a native at the slot 0x80003FF0 (projects/opua/native_entries.tsv). Vault
 entities/items. Seen: Heal Drink x3 granted, shown 3 in the game's Item page with New!.
 
 **Dodge and dash while locked on, for OPUA (2026-12-10).** The keyboard scheme counted only the follow / first-person

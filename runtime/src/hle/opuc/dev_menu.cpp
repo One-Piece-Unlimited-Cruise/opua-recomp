@@ -305,12 +305,13 @@ void OpenPage(const CpuContext& c, uint32_t menu) {
 //                                convert" badge test of the grid's Refresh) is 0. A in the count skips "Is this OK?" (OpuaDev_NumSelectUpdate).
 //   OnConvertCountDecide 800d85b8(count, wmi): run as a cancel (count 0: the grid takes input again), then
 //                                GrantItemById(id, count) (dev_pages.cpp) for the slot +0x7C of the fake bag.
-//   B = the page's close callback (800d3af0 sets +0x10 / +0xC): OpuaDev_ItemsClosed, a native at 0x80004E00 (code cave
-//                                CC-002, not executed by the game): close the page (800da820) and reopen the Cheats list.
+//   B = the page's close callback (800d3af0 sets +0x10 / +0xC): OpuaDev_ItemsClosed, a native at the slot 0x80003FF0
+//                                (below the first MAP entry; projects/opua/native_entries.tsv): close the page
+//                                (800da820) and reopen the Cheats list.
 //   + closes the menu as on the Item page (WindowPauseMenu::Update state 0, page at +0x38).
 constexpr uint32_t kWmiConstruct = 0x800D2FA8, kWmiSetClose = 0x800D3AF0, kWmiClose = 0x800DA820,
                    kSteleDestruct = 0x80134728, kNamedFind = 0x8002D73C, kGridRefresh = 0x800E5A54,
-                   kGridSetCursor = 0x800E6254, kItemsClosedCb = 0x80004E00;
+                   kGridSetCursor = 0x800E6254, kItemsClosedCb = 0x80003FF0;
 constexpr uint32_t kPageSlots = 35, kBagSize = 0x18 + kPageSlots * 0x10;
 uint32_t g_itemsWmi = 0;          // the Items grid page (a WindowMenuItem), 0 when closed
 uint32_t g_fakeBag = 0;           // the fake ItemBag (never freed: the page fades out after its close)
@@ -589,7 +590,7 @@ extern "C" void OpuaDev_ItemsClosed(CpuContext* ctx) {  // the Items page's clos
     } catch (...) {}
     RT_LOG(RT_TAG_HLE) << "[opua] cheats: items grid closed" << std::endl;
 }
-REGISTER_NATIVE_FUNCTION_AS(0x80004E00, OpuaDev_ItemsClosed, "OpuaDev_ItemsClosed");
+REGISTER_NATIVE_FUNCTION_AS(0x80003FF0, OpuaDev_ItemsClosed, "OpuaDev_ItemsClosed");
 
 extern "C" void OpuaDev_NamedFind(CpuContext* ctx) {  // NamedObject::Find(name)
     if (g_buildingItems && g_fakeBag) {
