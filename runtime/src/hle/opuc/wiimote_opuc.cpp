@@ -29,12 +29,18 @@
 //               MMB/T = Z, wheel = Z double-tap, O = Nunchuk shake, E/Enter = A, V = 1, C = -, X = -,
 //               1/2/3/4 = D-pad up/left/down/right, arrows = D-pad, Esc = + (pause), Tab = +, Backspace = B.
 //             The macros (Shift dodge / dash, Q / R skills, wheel target switch) are the Unlimited Cruise moves the
-//             Play app was written for; which OPUA actions they reach is not checked.
-//             In menus and windows ("ui": the field camera is not running, see FieldCamera below) Esc and RMB mean
+//             Play app was written for. In OPUA the Shift tap (A + B) starts the dodge (action 13, check 800207b8:
+//             A and B triggered together) and the Shift hold (a C double-tap, then C held) the dash (action 5,
+//             CharaObj::CheckDashStart 80020088), also while locked on (seen 2026-12-10); the Q / R skills are
+//             not checked.
+//             In menus and windows ("ui": no field camera runs, follow / first-person / lock-on, see FieldCamera
+//             below) Esc and RMB mean
 //             B, WASD also send the D-pad and Shift is C, as in the Play app.
 //             Mouse look: on the field the mouse is captured (relative mode) and turns the follow / first-person
 //             camera ([game] mouse_camera; see "Mouse camera" below); menus free it, Alt held frees it.
-//             Not ported: the Play app's fishing keys (fishing_pc.cpp was removed: OPUA's fishing 800519d4 differs from UC2's), its tool swings
+//             Fishing: while the rod is out fishing_pc.cpp owns A, B, D-pad Right and the accelerometer (the Play app's
+//             Simple-input fishing keys: LMB cast / reel, RMB hook, A / D lean, W raise, Space reel in / rod away).
+//             Not ported: its tool swings
 //             (pickaxe / net drag gestures: UC2 hooks, OPUA's tool code is not traced) and its viewer-only keys.
 //             Input is ignored while the runtime overlay blocks input.
 //   gamepad   first SDL gamepad: South=A East=B West=1 North=2 Start=+ Back=- Guide=HOME, D-pad, left stick,
@@ -50,6 +56,8 @@
 //   OPUC_TRACE_INPUT=1 logs every change of the written hold word, the ui flag, shake pulses and mouse camera steps.
 #include "hle_stubs.h"
 #include "fishing_motion.h"
+#include "fishing_pc.h"
+#include "dev_pages.h"
 #include "abi_bridge.h"
 #include "guest_function_imports.h"
 #include "input_bindings.h"
@@ -251,7 +259,7 @@ constexpr uint32_t kBattleCameraPtr = 0x80449FA8;   /*uc2:80697950 (BattleCamera
 constexpr uint32_t kCameraParamPtr = 0x80449FB4;    // r13-0x6A8C: the chara/camera.ini parameter block
 constexpr uint32_t kSoloUpdate = 0x8000A83C;        /*uc2:804CAE14 GWCameraSolo::UpdateRotation*/
 constexpr uint32_t kSubjectUpdate = 0x8000BEDC;     /*uc2:804CC718 GWCameraSubject::Update*/
-std::atomic<uint64_t> g_fieldCamFrame{0};          // kb.frame + 1 of the last mode 0 / 1 update (0 = never)
+std::atomic<uint64_t> g_fieldCamFrame{0};          // kb.frame + 1 of the last mode 0 / 1 / 7 / 8 update (0 = never)
 
 bool FieldCamera() {
     const uint64_t f = g_fieldCamFrame.load(std::memory_order_relaxed);
@@ -479,7 +487,8 @@ Sample Poll() {
     const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - g.start).count();
     const uint32_t mode = CameraMode();
     if (mode != 0xFFFFFFFFu) g.modeEntered.emplace(mode, t);
-    s.ui = !FieldCamera();
+    // Fishing runs its own camera (mode 4), but its keys are field keys (RMB hooks, Space reels in): fishing_pc.cpp.
+    s.ui = !FieldCamera() && !OpucFishing::Active();
 
     // Script events: Wii buttons go straight into the sample; KEY_/MOUSE_/WHEEL tokens go through the scheme.
     std::array<bool, kCodeCount> scriptKeys{};
@@ -716,6 +725,32 @@ extern "C" void OpuaMouseCam_SubjectUpdate(CpuContext* ctx) {
 }
 REGISTER_NATIVE_WRAPPER_AS(0x8000BEDC, OpuaMouseCam_SubjectUpdate, "OpuaMouseCam_SubjectUpdate");  /*uc2:804CC718*/
 
+// BattleCamera mode 7 update 8000db50 (table 80360394 entry 7; r3 = the BattleCamera): the lock-on camera.
+// LockOn::Update 800101f4 switches to it on a Z trigger with a target (BattleCamera_SetMode(cam, 7), chara +0x50 |=
+// 0x40000) and back to mode 0 on release. The player keeps the field while locked on: the game dashes
+// (CharaObj::CheckDashStart 80020088 has no lock-on test; the run movement 8001fb70 faces the target), strafes
+// (8001eb44, motions 0x12 / 0x15) and dodges then, so the keyboard keeps the field scheme (Shift tap = A + B dodge,
+// Shift held = the C dash). Before, only modes 0 / 1 counted and locking on switched the keyboard to the menu scheme.
+// The mouse does not turn this camera: it follows the target.
+// OPUA_HLE_LOCKON_FIELD=0 turns this off (the old behaviour: lock-on switched the keyboard to the menu scheme).
+bool LockOnCountsAsField() {
+    static const bool on = [] { const char* v = std::getenv("OPUA_HLE_LOCKON_FIELD"); return !(v && v[0] == '0'); }();
+    return on;
+}
+extern "C" void OpuaInput_LockOnCameraUpdate(CpuContext* ctx) {
+    if (LockOnCountsAsField()) g_fieldCamFrame.store(kb.frame + 1, std::memory_order_relaxed);
+    GuestFunctions::NextTranslation(0x8000DB50)(ctx);
+}
+REGISTER_NATIVE_WRAPPER_AS(0x8000DB50, OpuaInput_LockOnCameraUpdate, "OpuaInput_LockOnCameraUpdate");
+
+// BattleCamera mode 8 update 8000f364 (table entry 8; an empty function, blr): the lock-on camera close to the
+// target. 8000db50 switches 7 -> 8 when the target comes near and 8 -> 7 again, so mode 8 is lock-on as well.
+extern "C" void OpuaInput_LockOnNearCameraUpdate(CpuContext* ctx) {
+    if (LockOnCountsAsField()) g_fieldCamFrame.store(kb.frame + 1, std::memory_order_relaxed);
+    GuestFunctions::NextTranslation(0x8000F364)(ctx);
+}
+REGISTER_NATIVE_WRAPPER_AS(0x8000F364, OpuaInput_LockOnNearCameraUpdate, "OpuaInput_LockOnNearCameraUpdate");
+
 // WPADProbe 802cb554 /*uc2:802d0e00*/: channel 0 has a remote with a Nunchuk (WPAD_DEV_FREESTYLE = 1), the others
 // nothing. ALPadWii::Read 80283228 stores the type at pad +0x4320 and ConvertKpadToRaw reads the stick only for 1.
 extern "C" int32_t WPADProbe_OPUC(uint32_t chan, uint32_t typePtr) {
@@ -733,6 +768,58 @@ PPC_NATIVE_OVERRIDE(802CB554, WPADProbe_OPUC, int32_t, (uint32_t chan, uint32_t 
 // right after KPADInit 801ca570). It returns about 3.3 samples a call (10 every 3 frames), as the real remote's
 // 200 Hz KPAD does: WiiMotion::Update 8004b754 runs once per sample of the last read, so the accelerometer has to
 // arrive at the game's rate. Sample 0 is the newest; every sample carries the same buttons and stick.
+// Test aid: OPUA_TEST_LOCKON="<from>,<to>" (seconds since the first KPADRead) holds the lock-on state on the leader
+// itself, for checking the input scheme while locked on where no enemy is in reach: BattleCamera +0x44 mode 7 and its
+// update member +0x38..+0x40 = the table 80360394 entry {0, -1, 8000db50} (what BattleCamera_SetMode stores), +0x34
+// the target, the leader's +0x50 |= 0x40000 (LockOn::Update's locked flag) and +0x774 the target. Mode 8 (near) is
+// left alone. Afterwards mode 0 {0, -1, 8000a83c}, the flag and the targets are cleared.
+void TestLockOn() {
+    static const char* env = std::getenv("OPUA_TEST_LOCKON");
+    if (!env) return;
+    static double from = -1, to = -1;
+    if (from < 0) { from = std::atof(env); const char* c = std::strchr(env, ','); to = c ? std::atof(c + 1) : from + 10; }
+    static bool active = false;
+    const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - g.start).count();
+    try {
+        const uint32_t cam = Memory::Read32(kBattleCameraPtr);
+        const uint32_t cm = Memory::Read32(0x80449FD8);
+        const uint32_t leader = GuestPtr(cm) ? Memory::Read32(cm + 0x8C) : 0;
+        if (!GuestPtr(cam) || !GuestPtr(leader)) return;
+        auto setMode = [&](uint32_t mode, uint32_t fn) {
+            Memory::Write32(cam + 0x44, mode);
+            Memory::Write32(cam + 0x38, 0);
+            Memory::Write32(cam + 0x3C, 0xFFFFFFFFu);
+            Memory::Write32(cam + 0x40, fn);
+        };
+        if (t >= from && t < to) {
+            const uint32_t mode = Memory::Read32(cam + 0x44);
+            if (mode != 7 && mode != 8) setMode(7, 0x8000DB50);
+            Memory::Write32(cam + 0x34, leader);
+            Memory::Write32(leader + 0x50, Memory::Read32(leader + 0x50) | 0x40000u);
+            Memory::Write32(leader + 0x774, leader);
+            if (!active) RT_LOG(RT_TAG_HLE) << "[opua] test lock-on: camera mode 7 on the leader" << std::endl;
+            active = true;
+            // The leader's running action (ActionCtrl chara +0xC8, id at +0x24 as 80015e58 reads it) and SP current.
+            static uint32_t lastAction = 0xFFFFFFFFu;
+            const uint32_t action = Memory::Read32(leader + 0xC8 + 0x24);
+            if (action != lastAction) {
+                const uint32_t arr = Memory::Read32(Memory::Read32(leader + 0x30) + 0x14);
+                const double sp = GuestPtr(arr) ? static_cast<int32_t>(Memory::Read32(arr + 0x18 + 4)) / 4096.0 : -1;
+                RT_LOG(RT_TAG_HLE) << "[opua] test lock-on: t=" << t << " action " << action << " SP " << sp << " mode "
+                                   << Memory::Read32(cam + 0x44) << std::endl;
+                lastAction = action;
+            }
+        } else if (active) {
+            setMode(0, 0x8000A83C);
+            Memory::Write32(cam + 0x34, 0);
+            Memory::Write32(leader + 0x50, Memory::Read32(leader + 0x50) & ~0x40000u);
+            Memory::Write32(leader + 0x774, 0);
+            RT_LOG(RT_TAG_HLE) << "[opua] test lock-on: released" << std::endl;
+            active = false;
+        }
+    } catch (...) {}
+}
+
 extern "C" int32_t KPADRead_OPUC(uint32_t chan, uint32_t buf, uint32_t length) {
     if (!g.init) Init();
     if (chan != 0 || buf == 0 || length == 0) return 0;
@@ -742,30 +829,62 @@ extern "C" int32_t KPADRead_OPUC(uint32_t chan, uint32_t buf, uint32_t length) {
     sampleAcc -= n;
     n = std::clamp(n, 1, static_cast<int>(std::min<uint32_t>(length, 16)));
     const Sample s = Poll();
-    const uint32_t hold = s.hold;
+    uint32_t hold = s.hold;
+    OpucDev::Tick();  // Cheats > General: Freeze Enemies (dev_pages.cpp)
+    TestLockOn();
+
+    // Fishing owns A, B, D-pad Right and the accelerometer while the player fishes (fishing_pc.cpp, the Cruise PC
+    // fishing controls): the cast key is anything that sends A, the hook key a shake, the quit key B.
+    static uint32_t lastPhysHold = 0;
+    static bool lastShake = false;
+    OpucFishing::PadIn fin;
+    fin.cast = (s.hold & kA) != 0;
+    fin.quitEdge = (s.hold & kB) && !(lastPhysHold & kB);
+    fin.hookEdge = (s.shake && !lastShake) || s.shakePulse;
+    fin.sx = s.sx;
+    fin.sy = s.sy;
+    lastPhysHold = s.hold;
+    lastShake = s.shake;
+    static std::vector<OpucFishing::V3> fishAcc;
+    OpucFishing::PadOut fo;
+    const bool fishing = OpucFishing::Frame(fin, n, fishAcc, fo);
+    if (fishing) {
+        hold &= ~(kA | kB);
+        if (fo.A) hold |= kA;
+        if (fo.B) hold |= kB;
+        if (fo.right) hold |= kRight;
+    }
 
     MouseCameraFrame(s);
-    const Vec3 ra = RemoteAccel(s.shake, s.shakePulse, kb.frame);
+    const Vec3 ra = RemoteAccel(s.shake && !fishing, s.shakePulse && !fishing, kb.frame);
     const Vec3 na = NunchukAccel(s.nunchukShake, kb.frame);
+    std::vector<Vec3> acc(static_cast<size_t>(n), ra);
+    if (fishing)
+        for (int i = 0; i < n; ++i)
+            if (static_cast<size_t>(n - 1 - i) < fishAcc.size()) { const OpucFishing::V3& f = fishAcc[n - 1 - i]; acc[i] = {f.x, f.y, f.z}; }
     // acc_speed (+0x1C) is |acc - previous sample|; WiiMotion::AnalyzeSample reads it with acc_value (+0x18).
     static Vec3 prevAcc{0.f, -1.f, 0.f};
     std::vector<float> speed(static_cast<size_t>(n), 0.f);
     for (int i = n - 1; i >= 0; --i) {   // oldest (n - 1) to newest (0)
-        speed[i] = std::sqrt((ra.x - prevAcc.x) * (ra.x - prevAcc.x) + (ra.y - prevAcc.y) * (ra.y - prevAcc.y) +
-                             (ra.z - prevAcc.z) * (ra.z - prevAcc.z));
-        prevAcc = ra;
+        const Vec3& v = acc[i];
+        speed[i] = std::sqrt((v.x - prevAcc.x) * (v.x - prevAcc.x) + (v.y - prevAcc.y) * (v.y - prevAcc.y) +
+                             (v.z - prevAcc.z) * (v.z - prevAcc.z));
+        prevAcc = v;
     }
-    const float raValue = std::sqrt(ra.x * ra.x + ra.y * ra.y + ra.z * ra.z);
+    float raValue = 0;
     for (int i = 0; i < n; ++i) {
         const uint32_t e = buf + static_cast<uint32_t>(i) * kKpadStatusSize;
         for (uint32_t o = 0; o < kKpadStatusSize; o += 4) Memory::Write32(e + o, 0);
         Memory::Write32(e + 0x00, hold);
         Memory::Write32(e + 0x04, i == 0 ? hold & ~g.lastHold : 0);   // trig (the newest sample)
         Memory::Write32(e + 0x08, i == 0 ? g.lastHold & ~hold : 0);   // release
-        WriteF32(e + 0x0C, ra.x);
-        WriteF32(e + 0x10, ra.y);
-        WriteF32(e + 0x14, ra.z);
-        WriteF32(e + 0x18, raValue);                   // acc_value
+        const Vec3& v = acc[i];
+        const float value = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+        if (i == 0) raValue = value;
+        WriteF32(e + 0x0C, v.x);
+        WriteF32(e + 0x10, v.y);
+        WriteF32(e + 0x14, v.z);
+        WriteF32(e + 0x18, value);                     // acc_value
         WriteF32(e + 0x1C, speed[i]);                  // acc_speed
         // +0x20 pointer pos (0, 0) = the screen centre; +0x5E dpd_valid_fg 0: no pointer.
         Memory::Write8(e + 0x5C, 1);                   // dev_type: Nunchuk attached

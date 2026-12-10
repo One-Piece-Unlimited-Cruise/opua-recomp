@@ -860,6 +860,18 @@ void DrawTopBar() {
     }
 
     if (ImGui::BeginMenu("Game")) {
+        bool devMenu = RuntimeConfigFile::DevMenuEnabled(true);
+        if (ImGui::Checkbox("Cheats entry in the pause menu", &devMenu)) {
+            RuntimeConfigFile::SetDevMenu(devMenu);
+        }
+        ImGui::TextDisabled("Cheats > General switches (not in the game). Takes effect the next time the pause menu opens.");
+        ImGui::Separator();
+        bool pcArt = RuntimeConfigFile::PcButtonArt(true);
+        if (ImGui::Checkbox("PC button art (keys and mouse in tutorials, prompts, menu help)", &pcArt)) {
+            RuntimeConfigFile::SetPcButtonArt(pcArt);
+        }
+        ImGui::TextDisabled("Applies to pictures the game loads afterwards (the next menu or area).");
+        ImGui::Separator();
         bool mouseCam = RuntimeConfigFile::MouseCamera(true);
         if (ImGui::Checkbox("Mouse camera (the mouse turns the field camera)", &mouseCam)) {
             RuntimeConfigFile::SetMouseCamera(mouseCam);

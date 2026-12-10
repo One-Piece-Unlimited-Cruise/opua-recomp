@@ -23,6 +23,58 @@ OPUA's fishing 800519d4 differs). Kept: the keyboard / mouse virtual Wii Remote 
 mouse camera on OPUA's BattleCamera. Engine modules can be switched off at run time with `OPUA_HLE_<NAME>=0`
 (`opua_hle_switch.h`).
 
+**PC button art back, for OPUA (2026-12-09).** Every OPUA picture that shows a Wii Remote / Nunchuk button (60, vault
+`entities/button-art`) is redrawn with the key `wiimote_opuc` sends for it ([game] `pc_button_art`, default on;
+`OPUA_HLE_PC_ART=0` off). `tools/pcart_gen` (node `serve.mjs` + the browser page; UC1 Play tab recipes and glyphs,
+OPUA specs in `specs.js`) writes `runtime/src/hle/opuc/pc_art.inc` (geometry ops + glyph layers, no game pixels).
+`hle/opuc/pc_pictures.cpp` wraps `LoadAltx` 80269d5c (OPUA keeps these pictures as frames of shared ALTX atlases: the
+root gets a rebuilt G5A3 sheet, moved frames get new child rects), `LoadById` 80268918 (standalone ALIGs, GC32) and
+tutorial page 1 800dca0c (one dash key) and the Break Shot rows 800bdb4c (rows 7 "C + A" / 8 "C + shake" shown as the
+one key Q / R that does them: Shift never sends a plain C in the field). Seen in runs: title "PRESS [E]", the window prompt as E; the log lists the
+common, pause, Break Shot, status, camp, tutorial and title atlases. Fishing guides keep their Remote motions: fishing
+is camera mode 4, which wiimote_opuc treats as a menu, so no key shakes or tilts the Remote there.
+
+**PC fishing back, for OPUA (2026-12-09).** `hle/opuc/fishing_pc.cpp` (+ `fishing_pc_opua.inc`) ports the UC2 / UC1 Play
+tab "Simple input": hold LMB in the wind-up for a power bar (release = a rod throw into the accelerometer, so the game's
+AnalyzeSwing decides), RMB hooks (rod jerk), hold LMB reels, A / D lean, W raises, Space = B (with the line out; the
+game's B also ends the fishing action) and with the line in = D-pad Right (rod away). It wraps CharaFishing::Update
+800519d4 (state +0x14, step +0x1C, line +0x48, rod row +0x80); while it runs, wiimote_opuc clears `ui`. OPUA tilt
+(full lean |x| 0.35 g, raise clamp((z + 0.4) / -0.68)) and an OPUA flight fit (landing ~ speed - 1.43, two casts on
+land) size the bar: bar 0.58 landed 11.9 of a 15 line, 0.98 snapped it. The fishing PlayGuides (0xA00040-44) are
+rebuilt with these keys (pcart_gen `guide` kind, a port of pcguide.js: game caption letters via an ink filter, op kind 2).
+Test aid: `OPUA_FISHING_GRANT_ROD=1` puts the Fishing Rod (item 7) in tool slot 0 (arrow Up equips it). Not yet seen:
+a bite / hook / fight (no fishing spot reached in the tests). New natives need a literal address in
+REGISTER_NATIVE_WRAPPER_AS (the shards scanner reads it) and `build.ps1 -Stage translate`.
+
+**Pause menu Cheats > General, for OPUA (2026-12-09).** `hle/opuc/dev_menu.cpp` puts the 7 pause rows 32 apart instead
+of 40 (pitch 0x8044CC84 swapped around BuildRows / ReturnToTop) and adds an 8th row "Cheats" (menu allocated 0xE0,
+row 7 at +0xD8, decide callback through the TreasureMapMenuSelectFunc wrapper). Its page is the game's Monument List
+(WindowSteleList) pointed at a table in code cave CC-001: Cheats > General > five switches, A opens / toggles, B goes
+back, + closes the menu. `hle/opuc/dev_pages.cpp` has the switches: Infinite HP / SP (PlayStatus setters + SP drain),
+Always Break Shot (CharaBreakShot::Update), No Knockdown (ApplyHitWork / EnterFromHitWork), Freeze Enemies
+(EnemyManager +0xC58 each frame). `[game] dev_menu`, `OPUA_HLE_DEV_MENU=0` off; `OPUA_CHEATS=hp,sp,break,knockdown,freeze`
+and `OPUA_CHEATS_SELFTEST=<s>` are test aids (vault entities/pause-menu, entities/player-status). Self-test: a
+kind-5 hit took HP 170 -> 160 and gave state 4 (launch) with the switches off; with them on HP stays 170 and the
+state is 0 (stagger). Not yet seen in a real fight: a Break Shot firing, enemies frozen (no enemies reached by script).
+
+**Cheats > Items, for OPUA (2026-12-10).** "Items >" under Cheats opens the game's own Convert Pts grid
+(WindowMenuItem kind 0, mode 1) on a fake 35-slot ItemBag: all 225 real items (item_src.bin 1..229 minus the
+placeholders 195, 213, 214, 229) with their icons and the name / description panel, 7 pages, the cursor wrapping past
+the last / first row flips the page. A opens the game's count window as "Add how many?" (1-99, no "Is this OK?"),
+which grants through CharaManager::GrantItemById 800186E4 (cm, id, n, 0, 1); cells show the owned count. B goes back
+to the Cheats list, + closes the menu. The close callback is a native at 0x80004E00 (code cave CC-002). Vault
+entities/items. Seen: Heal Drink x3 granted, shown 3 in the game's Item page with New!.
+
+**Dodge and dash while locked on, for OPUA (2026-12-10).** The keyboard scheme counted only the follow / first-person
+cameras (modes 0 / 1) as "on the field", so locking on (LockOn::Update 800101F4 -> camera mode 7, near the target
+mode 8) switched the keys to the menu scheme: the Shift tap sent C instead of A + B and the Shift hold no dash. The
+game allows both while locked on (dodge = action 13, check 800207B8: A + B triggered; dash = action 5,
+CheckDashStart 80020088; neither tests the lock-on flag 0x40000). wiimote_opuc.cpp now also wraps the mode 7 / 8
+updates 8000DB50 / 8000F364 (OPUA_HLE_LOCKON_FIELD=0 = old behaviour). Test aid OPUA_TEST_LOCKON="<from>,<to>" holds
+lock-on on the leader where no enemy is in reach. Seen in the camp (continued save, no enemies on the map): before,
+tap = C only and hold = no dash (SP 100 stays); after, tap = A + B -> action 13, hold = C, C -> action 5, SP 100 ->
+99.625. Not yet seen: a lock-on on a real enemy.
+
 <!-- metrics:begin (tools/status.mjs) -->
 ```json
 {

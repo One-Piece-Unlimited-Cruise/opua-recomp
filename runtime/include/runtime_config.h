@@ -86,6 +86,10 @@ struct RuntimeUserConfig {
     // the field and turns the follow camera; sensitivity scales 0.0025 rad per pixel, invert flips the vertical.
     std::optional<bool> mouseCamera;
     std::optional<float> mouseCameraSensitivity;
+    // [game] pc_button_art: the keyboard / mouse key art in place of the Wii Remote buttons (hle/opuc/pc_pictures.cpp).
+    std::optional<bool> pcButtonArt;
+    // [game] dev_menu: the Cheats entry in the pause menu (hle/opuc/dev_menu.cpp; not in the game).
+    std::optional<bool> devMenu;
     std::optional<bool> mouseCameraInvertY;
 };
 
@@ -319,7 +323,11 @@ inline void EnsureConfigFile() {
               "# Hold Alt to free the cursor.\n"
               "mouse_camera = true\n"
               "mouse_camera_sensitivity = 1.0\n"
-              "mouse_camera_invert_y = false\n\n"
+              "mouse_camera_invert_y = false\n"
+              "# Draw the keyboard / mouse keys in place of the Wii Remote buttons in menus, prompts and tutorials.\n"
+              "pc_button_art = true\n"
+              "# The Cheats entry in the pause menu (Cheats > General switches and Items; not in the game).\n"
+              "dev_menu = true\n\n"
               "[discord]\n"
               "# Rich Presence talks only to a locally-running Discord client.\n"
               "# Off until client_id is set: put a Discord application ID there\n"
@@ -449,6 +457,8 @@ inline RuntimeUserConfig ParseConfigDocument(const toml::value& document) {
     config.disableCopyFilter = FindConfigValue<bool>(document, "video", "disable_copy_filter");
     config.showFps = FindConfigValue<bool>(document, "video", "show_fps");
     config.mouseCamera = FindConfigValue<bool>(document, "game", "mouse_camera");
+    config.pcButtonArt = FindConfigValue<bool>(document, "game", "pc_button_art");
+    config.devMenu = FindConfigValue<bool>(document, "game", "dev_menu");
     config.mouseCameraSensitivity = FindConfigFloat(document, "game", "mouse_camera_sensitivity");
     config.mouseCameraInvertY = FindConfigValue<bool>(document, "game", "mouse_camera_invert_y");
     config.textureReplacements = FindConfigValue<bool>(document, "video", "texture_replacements");
@@ -910,6 +920,16 @@ inline bool ShowFps(bool fallback = true) {
     return Get().showFps.value_or(fallback);
 }
 
+inline bool DevMenuEnabled(bool fallback = true) { return Get().devMenu.value_or(fallback); }
+inline bool SetDevMenu(bool value) {
+    Mutable().devMenu = value;
+    return WriteSetting("game", "dev_menu", value ? "true" : "false");
+}
+inline bool PcButtonArt(bool fallback = true) { return Get().pcButtonArt.value_or(fallback); }
+inline bool SetPcButtonArt(bool value) {
+    Mutable().pcButtonArt = value;
+    return WriteSetting("game", "pc_button_art", value ? "true" : "false");
+}
 inline bool MouseCamera(bool fallback = true) { return Get().mouseCamera.value_or(fallback); }
 inline bool SetMouseCamera(bool value) {
     Mutable().mouseCamera = value;

@@ -1,0 +1,95 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>OPUA pc art generator</title>
+<style>body { background: #345; color: #fff; font: 12px sans-serif; } .row { display: flex; gap: 12px; align-items: center; margin: 4px 0; } canvas, img { background: #789; image-rendering: pixelated; }</style>
+<pre id="log">working…</pre>
+<div id="out"></div>
+<script type="module">
+// Runs pcart_opua.js on every picture of specs.js (served as PNGs cut from the user's disc by serve.mjs) and splits each
+// result: the drawImage / clearRect calls whose source is the game picture are recorded as geometry and skipped,
+// everything else (the keyglyph.js glyphs) lands on a transparent layer. The recording is replayed under the glyph
+// layer next to the direct output, so the split can be checked by eye (and by maxdiff).
+import { PcArt } from '/pcart_opua.js';
+import { SPECS } from '/specs.js';
+
+const log = t => { document.getElementById('log').textContent += '\n' + t; fetch('/log', { method: 'POST', body: JSON.stringify({ text: t }) }); };
+const rec = new Map();
+const origDraw = CanvasRenderingContext2D.prototype.drawImage, origClear = CanvasRenderingContext2D.prototype.clearRect;
+let splitting = false;
+const mat = g => { const t = g.getTransform(); return [t.a, t.b, t.c, t.d, t.e, t.f]; };
+CanvasRenderingContext2D.prototype.drawImage = function (src, ...a) {
+  if (!splitting || !src?.__game) return origDraw.call(this, src, ...a);
+  let sx = 0, sy = 0, sw = src.width, sh = src.height, dx, dy, dw, dh;
+  if (a.length === 2) [dx, dy] = a, dw = sw, dh = sh;
+  else if (a.length === 4) [dx, dy, dw, dh] = a;
+  else [sx, sy, sw, sh, dx, dy, dw, dh] = a;
+  const ops = rec.get(this.canvas) ?? []; rec.set(this.canvas, ops);
+  // src: which game picture (0 = the picture itself, k = spec.sources[k - 1]); an ink layer (pcart_opua.js inkLayer) is
+  // op kind 2 with its source rows. _cv keeps the canvas for the replay check below (not posted).
+  const f = src.__filter;
+  ops.push({ kind: f ? 2 : 0, smooth: this.imageSmoothingEnabled, src: src.__src ?? 0, sx, sy, sw, sh, dx, dy, dw, dh, m: mat(this), f0: f ? f[0] : 0, f1: f ? f[1] : 0, _cv: src });
+};
+CanvasRenderingContext2D.prototype.clearRect = function (x, y, w, h) {
+  if (splitting) { const ops = rec.get(this.canvas) ?? []; rec.set(this.canvas, ops); ops.push({ kind: 1, smooth: false, sx: 0, sy: 0, sw: 0, sh: 0, dx: x, dy: y, dw: w, dh: h, m: mat(this) }); }
+  return origClear.call(this, x, y, w, h);
+};
+const pixelsOf = c => c.getContext('2d').getImageData(0, 0, c.width, c.height);
+function crop(c) {
+  const d = pixelsOf(c).data; let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+  for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  if (x1 < 0) return { x: 0, y: 0, w: 0, h: 0, data: '' };
+  const w = x1 - x0 + 1, h = y1 - y0 + 1, px = c.getContext('2d').getImageData(x0, y0, w, h).data;
+  let bin = ''; for (let i = 0; i < px.length; i++) bin += String.fromCharCode(px[i]);
+  return { x: x0, y: y0, w, h, data: btoa(bin) };
+}
+const show = (label, ...cs) => { const r = document.createElement('div'); r.className = 'row'; const s = document.createElement('span'); s.textContent = label; r.append(s, ...cs.filter(Boolean)); document.getElementById('out').append(r); };
+const loadImg = src => new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error(src)); i.src = src; });
+
+const atlas = await (await fetch('/atlas.json')).json();
+const pics = [], previews = [];
+for (let n = 0; n < SPECS.length; n++) {
+  const spec = SPECS[n];
+  try {
+    const im = await loadImg(`/frame/${n}.png`);
+    const src = document.createElement('canvas'); src.width = im.width; src.height = im.height; origDraw.call(src.getContext('2d'), im, 0, 0);
+    src.__game = true; src.__src = 0;
+    const sources = [];
+    for (let k = 0; k < (spec.sources ?? []).length; k++) {
+      const si = await loadImg(`/src/${n}/${k}.png`);
+      const cv = document.createElement('canvas'); cv.width = si.width; cv.height = si.height; origDraw.call(cv.getContext('2d'), si, 0, 0);
+      cv.__game = true; cv.__src = k + 1; sources.push(spec.sources[k] === spec.id ? src : cv);
+    }
+    const img = { canvas: src, w: src.width, h: src.height, sources };
+    const full = new PcArt().make(img, spec);
+    splitting = true; rec.clear();
+    const split = new PcArt().make(img, spec);
+    splitting = false;
+    const ops = rec.get(split.canvas) ?? [];
+    // A source that is the picture itself is index 0.
+    for (const o of ops) if (o._cv === src) o.src = 0;
+    const re = document.createElement('canvas'); re.width = split.canvas.width; re.height = split.canvas.height;
+    const g = re.getContext('2d');
+    for (const o of ops) {
+      g.save(); g.setTransform(...o.m); g.imageSmoothingEnabled = o.smooth;
+      if (o.kind !== 1) origDraw.call(g, o._cv, o.sx, o.sy, o.sw, o.sh, o.dx, o.dy, o.dw, o.dh); else origClear.call(g, o.dx, o.dy, o.dw, o.dh);
+      g.restore();
+    }
+    origDraw.call(g, split.canvas, 0, 0);
+    const a = pixelsOf(full.canvas).data, b = pixelsOf(re).data; let diff = 0; for (let i = 0; i < a.length; i++) diff = Math.max(diff, Math.abs(a[i] - b[i]));
+    show(`${spec.note} 0x${spec.id.toString(16)} ops ${ops.length} maxdiff ${diff}`, src, full.canvas);
+    previews.push({ note: spec.note, src, out: full.canvas });
+    pics.push({ note: spec.note, id: spec.id, atlas: atlas[n], shrink: !!spec.shrink, sources: spec.sources ?? [], srcW: src.width, srcH: src.height, w: split.canvas.width, h: split.canvas.height, ops, glyph: crop(split.canvas), diff });
+  } catch (e) { log(`FAIL ${spec.note} 0x${spec.id.toString(16)}: ${e.message}`); }
+}
+// Preview sheet: original | PC version, 2x, on a mid grey.
+const S = 2, colW = Math.max(...previews.map(p => p.src.width + p.out.width)) * S + 24;
+const cols = 3, rowsPer = Math.ceil(previews.length / cols);
+const rowH = i => Math.max(previews[i].src.height, previews[i].out.height) * S + 6;
+const colH = c => { let h = 0; for (let i = c * rowsPer; i < Math.min(previews.length, (c + 1) * rowsPer); i++) h += rowH(i); return h; };
+const pv = document.createElement('canvas'); pv.width = colW * cols; pv.height = Math.max(...[0, 1, 2].map(colH));
+const pg = pv.getContext('2d'); pg.fillStyle = '#4a5a6a'; pg.fillRect(0, 0, pv.width, pv.height); pg.imageSmoothingEnabled = false;
+for (let c = 0; c < cols; c++) { let y = 0; for (let i = c * rowsPer; i < Math.min(previews.length, (c + 1) * rowsPer); i++) { const p = previews[i]; origDraw.call(pg, p.src, c * colW, y, p.src.width * S, p.src.height * S); origDraw.call(pg, p.out, c * colW + p.src.width * S + 8, y, p.out.width * S, p.out.height * S); y += rowH(i); } }
+await fetch('/preview', { method: 'POST', body: JSON.stringify({ png: pv.toDataURL('image/png') }) });
+const res = await fetch('/out', { method: 'POST', body: JSON.stringify(pics, (k, v) => (k === '_cv' ? undefined : v)) });
+log(`posted ${pics.length}/${SPECS.length} pictures: ${await res.text()}; max diff ${Math.max(...pics.map(p => p.diff))}`);
+</script>
