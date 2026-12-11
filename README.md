@@ -22,7 +22,7 @@ There is no emulator in the loop, no interpreter, no JIT and no PowerPC code at 
 ## What it does
 
 > [!WARNING]
-> Early release (0.9.1). The runtime is ported to `RIPEAF` from the Unlimited Cruise 2 recompilation (One Piece:
+> Release 1.0.0. The runtime is ported to `RIPEAF` from the Unlimited Cruise 2 recompilation (One Piece:
 > Unlimited Recompilation Episode 2, 1.0.0). A new game boots through the title screen and the opening cutscenes with
 > sound and reaches player control on the island, and continuing a saved record reaches the camp. Battles and later
 > events are not checked yet. Some features below were written for the Unlimited Cruise games and are not all confirmed on `RIPEAF`.
@@ -94,11 +94,11 @@ Build the Windows setup with `powershell -ExecutionPolicy Bypass -File launcher/
 Owning the game is still required even if you compile everything yourself.
 
 You'll need: .NET 11 SDK, Node.js 20+, CMake 3.25+, Ninja and LLVM-MinGW clang
-(`winget install MartinStorsjo.LLVM-MinGW.UCRT`, or point `OPUC_LLVM_MINGW` at its `bin` folder).
+(`winget install MartinStorsjo.LLVM-MinGW.UCRT`, or point `OPUA_LLVM_MINGW` at its `bin` folder).
 
 1. Extract your disc into `data/extract/DATA` at the repository root (for example with
    `wit extract <your image> data/extract`). `data/` is ignored by git; it can be a folder or a directory link.
-2. Copy a Wii `SYSCONF` from a Dolphin user folder (`Wii/shared2/sys/SYSCONF`) and point `OPUC_SYSCONF` at it, or place
+2. Copy a Wii `SYSCONF` from a Dolphin user folder (`Wii/shared2/sys/SYSCONF`) and point `OPUA_SYSCONF` at it, or place
    it at `data/dolphin-user/Wii/shared2/sys/SYSCONF`. Optional: without one the SC library's NANDOpen fails and the game
    still boots (the runtime answers SCCheckStatus itself).
 3. Translate and compile:
@@ -117,7 +117,7 @@ powershell -ExecutionPolicy Bypass -File tools/run.ps1 -Seconds 600
 
 The full pipeline is `map` → `rebind` → `translate` → `configure` → `compile` (`tools/build.ps1` with no `-Stage`
 runs all of them). `map` and `rebind` regenerate files that are already committed: `map` needs Dolphin's
-`Sys/totaldb.dsy` (`data/totaldb.dsy` or `OPUC_DOLPHIN_DSY`) and the Ghidra function list
+`Sys/totaldb.dsy` (`data/totaldb.dsy` or `OPUA_DOLPHIN_DSY`) and the Ghidra function list
 `projects/opua/ghidra_functions.txt`. Logs go to `build/logs/<stage>.log`.
 
 The translator builds and tests on its own, with no game data:
@@ -132,11 +132,11 @@ dotnet test translator/Translator.sln -c Release
 | Path | What |
 |---|---|
 | `translator/` | C# translator: DOL → IR/SSA → one C++ function per guest function |
-| `runtime/` | C++ runtime: HLE of the RVL SDK and IOS, Ganbarion-engine HLE in `runtime/src/hle/opuc/` (UC2 addresses until ported) |
+| `runtime/` | C++ runtime: HLE of the RVL SDK and IOS, Ganbarion-engine HLE in `runtime/src/hle/opua/` (UC2 addresses until ported) |
 | `third_party/aurora/` | aurora (GX/VI/PAD on WebGPU + SDL3) |
 | `projects/opua/recomp.yml` | translator manifest: DOL hash, memory, SDA bases, entry, function map |
 | `projects/opua/MAP.txt` | generated function map (Ghidra names + Dolphin SDK signatures + thunk families) |
-| `projects/opua/rebind_overrides.tsv` | manual SDK address overrides (`MKWADDR<TAB>OPUCADDR\|unbound<TAB>note`) |
+| `projects/opua/rebind_overrides.tsv` | manual SDK address overrides (`MKWADDR<TAB>OPUAADDR\|unbound<TAB>note`) |
 | `projects/opua/rebind_report.md` | generated: mapped / unbound / TODO runtime addresses |
 | `projects/mkwii-reference/MAP.txt` | reference SDK symbol map, used only to rebind the runtime's SDK addresses |
 | `tools/` | build, run, map, rebind and status scripts (developer checkout) |
