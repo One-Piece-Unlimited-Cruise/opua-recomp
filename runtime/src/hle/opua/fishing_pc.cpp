@@ -16,7 +16,7 @@
 #include "guest_function_imports.h"
 #include "memory.h"
 #include "runtime_log.h"
-#include "hle/opuc/opua_hle_switch.h"
+#include "hle/opua/opua_hle_switch.h"
 
 #include <algorithm>
 #include <cmath>
@@ -26,7 +26,7 @@
 
 #include "fishing_pc_opua.inc"  // the OPUA fishing object: update address, offsets, states (filled from Ghidra opua)
 
-namespace OpucFishing {
+namespace OpuaFishing {
 namespace {
 
 bool GuestPtr(uint32_t p) { return (p >= 0x80000000u && p < 0x81800000u) || (p >= 0x90000000u && p < 0x94000000u); }
@@ -93,7 +93,7 @@ bool Active() {
 
 bool Frame(const PadIn& in, int n, std::vector<V3>& samples, PadOut& out) {
     g_frame++;
-    if (!g.traceInit) { g.traceInit = true; g.trace = std::getenv("OPUC_TRACE_FISHING") != nullptr; }
+    if (!g.traceInit) { g.traceInit = true; g.trace = std::getenv("OPUA_TRACE_FISHING") != nullptr; }
     out = PadOut{};
     const GameState s = Active() ? ReadState() : GameState{};
     if (!s.valid) {
@@ -107,9 +107,9 @@ bool Frame(const PadIn& in, int n, std::vector<V3>& samples, PadOut& out) {
     // The hook jerk (waiting for a bite / the fight).
     const bool phys = in.cast;
     if (in.hookEdge && !M.Playing() && IsHookState(s.state, s.step)) M.Play(RodJerk());
-    // Test aid OPUC_FISHING_AUTOHOOK=1 (as in UC2): the same jerk as soon as a real bite dips the float (work +0x78
+    // Test aid OPUA_FISHING_AUTOHOOK=1 (as in UC2): the same jerk as soon as a real bite dips the float (work +0x78
     // biting, +0x24 hook sub-step 0); once per bite, so the gesture is published before WiiMotion overwrites it.
-    static const bool autoHook = std::getenv("OPUC_FISHING_AUTOHOOK") != nullptr;
+    static const bool autoHook = std::getenv("OPUA_FISHING_AUTOHOOK") != nullptr;
     if (g.autoHookWait > 0) g.autoHookWait--;
     if (autoHook && s.state == 3 && !M.Playing() && !g.autoHookWait && Memory::Read8(g_fishing + 0x78) && Memory::Read32(g_fishing + 0x24) == 0) {
         M.Play(RodJerk());
@@ -158,14 +158,14 @@ bool Frame(const PadIn& in, int n, std::vector<V3>& samples, PadOut& out) {
     return true;
 }
 
-}  // namespace OpucFishing
+}  // namespace OpuaFishing
 
 #if FISHING_PC_READY
 // The fishing update: caches the fishing object (r3) and the frame it ran in, which Active() / Frame() read.
-// OPUC_TRACE_FISHING also logs the lure flight (state 1) each frame: the cast speed (+0xB0, f32) and
+// OPUA_TRACE_FISHING also logs the lure flight (state 1) each frame: the cast speed (+0xB0, f32) and
 // CharaFishing::GetLureDistance(work, chara, 0) 80054168 (f1), to fit the Simple bar to OPUA's flight.
 static double CallF(const CpuContext& caller, uint32_t address, std::initializer_list<uint32_t> args) {
-    CpuContext c = OpucGuest::MakeCallContext(caller);
+    CpuContext c = OpuaGuest::MakeCallContext(caller);
     uint32_t r = 3;
     for (uint32_t a : args) c.gpr[r++] = a;
     CpuContextScope scope(&c);
@@ -175,17 +175,17 @@ static double CallF(const CpuContext& caller, uint32_t address, std::initializer
 extern "C" void OpuaFishing_Update(CpuContext* ctx) {
     const uint32_t work = ctx->gpr[3], chara = ctx->gpr[4];
     const CpuContext caller = *ctx;
-    OpucFishing::g_fishing = work;
-    OpucFishing::g_updateFrame = OpucFishing::g_frame;
+    OpuaFishing::g_fishing = work;
+    OpuaFishing::g_updateFrame = OpuaFishing::g_frame;
     GuestFunctions::NextTranslation(kFishingUpdate)(ctx);
-    static const bool trace = std::getenv("OPUC_TRACE_FISHING") != nullptr;
-    if (!trace || !OpucFishing::GuestPtr(work)) return;
+    static const bool trace = std::getenv("OPUA_TRACE_FISHING") != nullptr;
+    if (!trace || !OpuaFishing::GuestPtr(work)) return;
     try {
         static int lastState = -1;
         const int state = static_cast<int>(Memory::Read32(work + kOffState));
         if (state == 1 || (lastState == 1 && state != 1)) {
             const double d = CallF(caller, 0x80054168, {work, chara, 0});
-            RT_LOG(RT_TAG_HLE) << "[opua] fishing flight state " << state << " speed " << OpucFishing::F32(work + 0xB0)
+            RT_LOG(RT_TAG_HLE) << "[opua] fishing flight state " << state << " speed " << OpuaFishing::F32(work + 0xB0)
                                << " distance " << d << std::endl;
         }
         lastState = state;
@@ -201,27 +201,27 @@ REGISTER_NATIVE_WRAPPER_AS(0x800519D4, OpuaFishing_Update, "OpuaFishing_Update")
 // lets fishing points count. ^[inferred layout: Ghidra opua 80020f3c, 80028890, 8003ed40]
 extern "C" void OpuaFishing_ToolSelectCheck(CpuContext* ctx) {
     static bool done = false;
-    // OPUC_TRACE_FISHING: the leader's position (CharaObj::GetPosition: posture *(*(*(chara + 4)) + 0x58) + 0x10) every
+    // OPUA_TRACE_FISHING: the leader's position (CharaObj::GetPosition: posture *(*(*(chara + 4)) + 0x58) + 0x10) every
     // 5 s, to place a test at a fishing region.
     static int posTick = 0;
-    if (std::getenv("OPUC_TRACE_FISHING") && (posTick++ % 300) == 0 && OpucFishing::GuestPtr(ctx->gpr[3])) {
+    if (std::getenv("OPUA_TRACE_FISHING") && (posTick++ % 300) == 0 && OpuaFishing::GuestPtr(ctx->gpr[3])) {
         try {
-            const uint32_t n = Memory::Read32(ctx->gpr[3] + 4), h = OpucFishing::GuestPtr(n) ? Memory::Read32(n) : 0;
-            const uint32_t post = OpucFishing::GuestPtr(h) ? Memory::Read32(h + 0x58) : 0;
-            if (OpucFishing::GuestPtr(post))
-                RT_LOG(RT_TAG_HLE) << "[opua] fishing: leader at " << OpucFishing::F32(post + 0x10) << ", " << OpucFishing::F32(post + 0x14) << ", " << OpucFishing::F32(post + 0x18) << std::endl;
+            const uint32_t n = Memory::Read32(ctx->gpr[3] + 4), h = OpuaFishing::GuestPtr(n) ? Memory::Read32(n) : 0;
+            const uint32_t post = OpuaFishing::GuestPtr(h) ? Memory::Read32(h + 0x58) : 0;
+            if (OpuaFishing::GuestPtr(post))
+                RT_LOG(RT_TAG_HLE) << "[opua] fishing: leader at " << OpuaFishing::F32(post + 0x10) << ", " << OpuaFishing::F32(post + 0x14) << ", " << OpuaFishing::F32(post + 0x18) << std::endl;
         } catch (...) {}
     }
     static const bool grant = std::getenv("OPUA_FISHING_GRANT_ROD") != nullptr;
     const uint32_t chara = ctx->gpr[3];
-    if (grant && !done && OpucFishing::GuestPtr(chara)) {
+    if (grant && !done && OpuaFishing::GuestPtr(chara)) {
         try {
             const uint32_t pallet = Memory::Read32(chara + 0x72C);
-            const uint32_t box = OpucFishing::GuestPtr(pallet) ? Memory::Read32(pallet + 8) : 0;  // the item container
-            const uint32_t items = OpucFishing::GuestPtr(box) ? Memory::Read32(box + 8) : 0;      // its entries (8003ed40)
-            if (OpucFishing::GuestPtr(items)) {
+            const uint32_t box = OpuaFishing::GuestPtr(pallet) ? Memory::Read32(pallet + 8) : 0;  // the item container
+            const uint32_t items = OpuaFishing::GuestPtr(box) ? Memory::Read32(box + 8) : 0;      // its entries (8003ed40)
+            if (OpuaFishing::GuestPtr(items)) {
                 const CpuContext c = *ctx;
-                const uint32_t set = OpucGuest::Call(c, 0x800547EC, {pallet});
+                const uint32_t set = OpuaGuest::Call(c, 0x800547EC, {pallet});
                 const uint32_t e = items + (set * 3) * 16;
                 Memory::Write32(e, 7);
                 Memory::Write8(e + 4, 1);
@@ -229,7 +229,7 @@ extern "C" void OpuaFishing_ToolSelectCheck(CpuContext* ctx) {
                 Memory::Write32(e + 0xC, 0);
                 if (Memory::Read32(pallet) < 1) Memory::Write32(pallet, 1);
                 const uint32_t known = Memory::Read32(0x8044A048);
-                if (OpucFishing::GuestPtr(known)) Memory::Write8(known + 0x28 + 7 / 4, Memory::Read8(known + 0x28 + 7 / 4) | (1u << ((7 % 4) * 2)));
+                if (OpuaFishing::GuestPtr(known)) Memory::Write8(known + 0x28 + 7 / 4, Memory::Read8(known + 0x28 + 7 / 4) | (1u << ((7 % 4) * 2)));
                 done = true;
                 RT_LOG(RT_TAG_HLE) << "[opua] fishing: test rod (item 7) put in tool set " << set << " slot 0" << std::endl;
             }

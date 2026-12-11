@@ -54,8 +54,8 @@ public:
     // Initialize the fiber system - must be called from main thread
     static void Initialize();
 
-    // OPUC: guest code of the current guest thread now runs on another host fiber (an engine coroutine,
-    // runtime/src/hle/opuc/coroutine.cpp). Thread switches back to this guest thread, and SwitchToScheduler for the
+    // OPUA: guest code of the current guest thread now runs on another host fiber (an engine coroutine,
+    // runtime/src/hle/opua/coroutine.cpp). Thread switches back to this guest thread, and SwitchToScheduler for the
     // main thread, must land on that fiber. Returns the previous fiber (nullptr when the thread is not registered).
     static void* ExchangeCurrentThreadHostFiber(void* fiber);
     

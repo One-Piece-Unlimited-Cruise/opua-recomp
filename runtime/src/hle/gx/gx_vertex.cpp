@@ -1,4 +1,4 @@
-#include "hle/opuc/milestones.h"
+#include "hle/opua/milestones.h"
 // gx_vertex.cpp - Vertex Descriptor and Attribute Functions
 #include "gx_internal.h"
 #include "gx_stream_common.h"
@@ -97,7 +97,7 @@ extern "C" void GX__GetVtxDesc_8016d9f0(uint32_t a, uint32_t tp) {
         Memory::Write32(tp, static_cast<uint32_t>(type));
     }
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016D9F0, GX__GetVtxDesc_8016d9f0, (uint32_t a, uint32_t tp), (a, tp));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016D9F0, GX__GetVtxDesc_8016d9f0, (uint32_t a, uint32_t tp), (a, tp));
 
 extern "C" void GX__GetVtxDescv_8016dba4(uint32_t la) {
     if (!la) {
@@ -116,7 +116,7 @@ extern "C" void GX__GetVtxDescv_8016dba4(uint32_t la) {
     p += 8;
     Memory::Write32(p, GX_VA_NULL);
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016DBA4, GX__GetVtxDescv_8016dba4, (uint32_t la), (la));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016DBA4, GX__GetVtxDescv_8016dba4, (uint32_t la), (la));
 
 // ============================================================================
 // Vertex Attribute Format
@@ -177,7 +177,7 @@ extern "C" void GX__GetVtxAttrFmt_8016e04c(uint32_t vf, uint32_t a, uint32_t cp,
         Memory::Write8(fp, fmt.frac);
     }
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016E04C, GX__GetVtxAttrFmt_8016e04c, (uint32_t vf, uint32_t a, uint32_t cp, uint32_t tp, uint32_t fp), (vf, a, cp, tp, fp));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016E04C, GX__GetVtxAttrFmt_8016e04c, (uint32_t vf, uint32_t a, uint32_t cp, uint32_t tp, uint32_t fp), (vf, a, cp, tp, fp));
 
 extern "C" void GX__GetVtxAttrFmtv_8016e2b8(uint32_t vf, uint32_t la) {
     if (!la) {
@@ -199,7 +199,7 @@ extern "C" void GX__GetVtxAttrFmtv_8016e2b8(uint32_t vf, uint32_t la) {
     }
     Memory::Write32(p, GX_VA_NULL);
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016E2B8, GX__GetVtxAttrFmtv_8016e2b8, (uint32_t vf, uint32_t la), (vf, la));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016E2B8, GX__GetVtxAttrFmtv_8016e2b8, (uint32_t vf, uint32_t la), (vf, la));
 
 // ============================================================================
 // Vertex Arrays
@@ -219,7 +219,7 @@ PPC_NATIVE_OVERRIDE_VOID(801A40A8 /*mkw:8016E32C*/, GX__SetArray_8016e32c, (uint
 // Switch-artifact entry point for the same SDK function; forwards rather than
 // repeating the body.
 extern "C" void GX__SetArray_8016e1c4(uint32_t a, uint32_t b, uint32_t s) { GX__SetArray_8016e32c(a, b, s); }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016E1C4, GX__SetArray_8016e1c4, (uint32_t a, uint32_t b, uint32_t s), (a, b, s));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016E1C4, GX__SetArray_8016e1c4, (uint32_t a, uint32_t b, uint32_t s), (a, b, s));
 
 // ============================================================================
 // Texture Coordinate Generation
@@ -314,7 +314,7 @@ void ServiceDeferredTimingDuringGxWork() {
 static void GxBeginImpl(uint32_t t, uint32_t vf, uint32_t nv);
 
 extern "C" void GX__Begin_8016f0f0(uint32_t t, uint32_t vf, uint32_t nv) {
-    OPUC_MILESTONE("first-draw");
+    OPUA_MILESTONE("first-draw");
     if(IsDisplayListActive()){
         WriteDisplayListData((u8)(t|vf), 1);
         WriteDisplayListData((u16)nv, 2);
@@ -340,10 +340,10 @@ extern "C" void GX__End_80044b30() {
     GX_DEFER_CALL0(GX__End_80044b30);
     g_hleGxState.fifoDirectBytesRemaining = 0;
     g_hleGxState.inBegin=false; GXEnd(); }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80044B30, GX__End_80044b30, (), ());
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80044B30, GX__End_80044b30, (), ());
 
 extern "C" void GX__End_80048c30() { GX__End_80044b30(); }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80048C30, GX__End_80048c30, (), ());
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80048C30, GX__End_80048c30, (), ());
 
 extern "C" void GX__DrawSphere_80172a30(uint32_t numMajor, uint32_t numMinor) {
     if (GxWorker::ShouldDefer()) {
@@ -453,4 +453,4 @@ extern "C" void GX__DrawSphere_80172a30(uint32_t numMajor, uint32_t numMinor) {
         GX__SetVtxAttrFmt_8016dc68(GX_VTXFMT3, attr, static_cast<uint32_t>(fmt.cnt), static_cast<uint32_t>(fmt.type), fmt.frac);
     }
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80172A30, GX__DrawSphere_80172a30, (uint32_t numMajor, uint32_t numMinor), (numMajor, numMinor));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80172A30, GX__DrawSphere_80172a30, (uint32_t numMajor, uint32_t numMinor), (numMajor, numMinor));

@@ -128,7 +128,7 @@ public sealed class ConsoleInstallReporter : IInstallReporter
     }
 }
 
-/// <summary>Build step identifiers from the build scripts' <c>OPUCBUILD:STEP:&lt;id&gt;</c> lines. The
+/// <summary>Build step identifiers from the build scripts' <c>OPUABUILD:STEP:&lt;id&gt;</c> lines. The
 /// id is the contract; LocalBuild.ps1 emits these exactly and Test-PinnedFacts.ps1 fails the release if
 /// the two sets disagree, so progress never depends on matching reworded English prose.</summary>
 public static class BuildStepIds
@@ -143,12 +143,12 @@ public static class BuildStepIds
 
 /// <summary>
 /// Maps one local translate-and-compile run onto a slice of the overall percentage. The build
-/// scripts announce every step they start with an <c>OPUCBUILD:</c> prefix, so the slice can advance
+/// scripts announce every step they start with an <c>OPUABUILD:</c> prefix, so the slice can advance
 /// on real events instead of on a timer.
 /// </summary>
 public sealed class BuildProgressWindow
 {
-    private const string Marker = "OPUCBUILD:";
+    private const string Marker = "OPUABUILD:";
     private const string StepMarker = "STEP:";
 
     /// <summary>The fraction the compile step reaches; beyond it, Ninja's counter drives progress.</summary>
@@ -205,7 +205,7 @@ public sealed class BuildProgressWindow
             }
         }
 
-        // Anything else - an unknown step identifier, a plain OPUCBUILD note, or raw tool output -
+        // Anything else - an unknown step identifier, a plain OPUABUILD note, or raw tool output -
         // stays a diagnostic.
         _reporter.Diagnostic(line);
         // Ninja prefixes every edge with [done/total]; how many edges there are depends on how much

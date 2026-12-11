@@ -34,12 +34,12 @@ extern "C" void GX__SetDrawSync_8016ed08(uint32_t token) {
 }
 
 extern "C" void GX__SetDrawSync_8016e9fc(uint32_t token) { GX__SetDrawSync_8016ed08(token); }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016E9FC, GX__SetDrawSync_8016e9fc, (uint32_t token), (token));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016E9FC, GX__SetDrawSync_8016e9fc, (uint32_t token), (token));
 
 extern "C" void GX__FinishInterruptHandler_8016ed94() {
     try {
         uint32_t gd = Memory::Read32(kGXDataPtrAddr);
-        (void)gd; // OPUC: the SDK sets bit 3 of the PE interrupt register (0xCC00100A), not GXData+0xA (cpEnable)
+        (void)gd; // OPUA: the SDK sets bit 3 of the PE interrupt register (0xCC00100A), not GXData+0xA (cpEnable)
         Memory::Write8(kGxDrawDoneFlagAddr, 1);
     } catch (...) {}
 }
@@ -50,7 +50,7 @@ extern "C" void GX__DrawDone_8016eab0() {
     try { Memory::Write8(kGxDrawDoneFlagAddr, 0); } catch (...) {}
     GXDrawDone(); GX__FinishInterruptHandler_8016ed94();
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016EAB0, GX__DrawDone_8016eab0, (), ());
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8016EAB0, GX__DrawDone_8016eab0, (), ());
 
 extern "C" void GX__PixModeSync_8016eb70() {
     try { uint32_t gd = Memory::Read32(kGXDataPtrAddr); if (gd) Memory::Write16(gd + 2, 0); } catch (...) {}

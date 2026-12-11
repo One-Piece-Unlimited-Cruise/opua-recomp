@@ -65,7 +65,7 @@ PPC_NATIVE_OVERRIDE(8030CD18 /*mkw:8019BA04*/, NANDSeekAsync_HLE, int32_t,
 NAND_ASYNC_FWD_BODY(NANDGetLengthAsync_HLE, NANDGetLength_HLE,
     (uint32_t fileInfoPtr, uint32_t outLengthPtr, uint32_t callbackPtr, uint32_t commandBlockPtr),
     (fileInfoPtr, outLengthPtr))
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE, 8019C048, NANDGetLengthAsync_HLE, int32_t,
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE, 8019C048, NANDGetLengthAsync_HLE, int32_t,
     (uint32_t fileInfoPtr, uint32_t outLengthPtr, uint32_t callbackPtr, uint32_t commandBlockPtr),
     (fileInfoPtr, outLengthPtr, callbackPtr, commandBlockPtr));
 
@@ -381,7 +381,7 @@ extern "C" int32_t NANDSafeOpen_HLE(uint32_t pathPtr, uint32_t fileInfoPtr, uint
     Memory::Write8(fileInfoPtr + 0x8a, NAND_OPEN_FLAG_SAFE_OPEN);
     return NAND_RESULT_OK;
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE, 8019CB74, NANDSafeOpen_HLE, int32_t,
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE, 8019CB74, NANDSafeOpen_HLE, int32_t,
     (uint32_t pathPtr, uint32_t fileInfoPtr, uint32_t mode, uint32_t tempBufferPtr, uint32_t tempBufferSize),
     (pathPtr, fileInfoPtr, mode, tempBufferPtr, tempBufferSize));
 
@@ -421,4 +421,4 @@ extern "C" int32_t NANDSafeClose_HLE(uint32_t fileInfoPtr) {
                                                           : NAND_OPEN_FLAG_SAFE_CLOSED_ASYNC);
     return NAND_RESULT_OK;
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE, 8019CF28, NANDSafeClose_HLE, int32_t, (uint32_t fileInfoPtr), (fileInfoPtr));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE, 8019CF28, NANDSafeClose_HLE, int32_t, (uint32_t fileInfoPtr), (fileInfoPtr));

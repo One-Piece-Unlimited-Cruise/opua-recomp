@@ -1,5 +1,5 @@
-// OPUC: upstream music ducking (Windows media session via C++/WinRT, nw4r SoundPlayer volume hooks at MKWii
-// addresses) is not ported. LLVM-MinGW ships no C++/WinRT headers and OPUC's nw4r::snd sits at other addresses.
+// OPUA: upstream music ducking (Windows media session via C++/WinRT, nw4r SoundPlayer volume hooks at MKWii
+// addresses) is not ported. LLVM-MinGW ships no C++/WinRT headers and OPUA's nw4r::snd sits at other addresses.
 // The settings overlay still stores the volume sliders; nothing scales the game's mix yet (STATUS.md M8).
 #include "music_attenuation.h"
 

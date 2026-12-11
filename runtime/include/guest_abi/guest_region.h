@@ -42,19 +42,19 @@ inline const Facts& CurrentFacts() noexcept { return kFacts; }
 #define MKW_GADDR(pal) (0x##pal##u)
 #define MKW_GADDR_CT(pal) (0x##pal##u)
 
-// OPUC port markers written by tools/rebind-runtime.mjs.
-// OPUC_UNBOUND: an upstream MKWii HLE registration with no OPUC counterpart yet. Compiles to nothing, so the
-// translated SDK code at the OPUC address runs instead. The translator's registration regex does not match it.
-#ifndef OPUC_UNBOUND
-#define OPUC_UNBOUND(...)
+// OPUA port markers written by tools/rebind-runtime.mjs.
+// OPUA_UNBOUND: an upstream MKWii HLE registration with no OPUA counterpart yet. Compiles to nothing, so the
+// translated SDK code at the OPUA address runs instead. The translator's registration regex does not match it.
+#ifndef OPUA_UNBOUND
+#define OPUA_UNBOUND(...)
 #endif
-// OPUC_TODO: an upstream MKWii guest address with no OPUC counterpart yet. Many sites are namespace-scope
+// OPUA_TODO: an upstream MKWii guest address with no OPUA counterpart yet. Many sites are namespace-scope
 // constants that are evaluated during static initialization, so the marker cannot be fatal on evaluation. It
 // yields a poison guest address 0xF0xxxxxx (low 24 bits of the MKWii address) in an unmapped region: the first
 // load/store/call through it faults, and a crash naming 0xF0xxxxxx means "unported MKWii 0x80xxxxxx".
-namespace OpucTodo {
+namespace OpuaTodo {
 [[noreturn]] inline void Fatal(const char* what, uint32_t mkwAddress) noexcept {
-    std::fprintf(stderr, "[opuc] FATAL: runtime reached an unported MKWii %s 0x%08X (see projects/opua/rebind_report.md)\n",
+    std::fprintf(stderr, "[opua] FATAL: runtime reached an unported MKWii %s 0x%08X (see projects/opua/rebind_report.md)\n",
                  what, mkwAddress);
     std::fflush(stderr);
     std::abort();
@@ -63,7 +63,7 @@ inline constexpr uint32_t kPoisonBase = 0xF0000000u;
 template <uint32_t Mkw> constexpr uint32_t Address() noexcept { return kPoisonBase | (Mkw & 0x00FFFFFFu); }
 inline bool IsPoison(uint32_t address) noexcept { return (address & 0xFF000000u) == kPoisonBase; }
 }
-#define OPUC_TODO(kind, mkw) OPUC_TODO_##kind(mkw)
-#define OPUC_TODO_MKW_GADDR(mkw) (::OpucTodo::Address<0x##mkw##u>())
-#define OPUC_TODO_MKW_GADDR_CT(mkw) (::OpucTodo::Address<0x##mkw##u>())
+#define OPUA_TODO(kind, mkw) OPUA_TODO_##kind(mkw)
+#define OPUA_TODO_MKW_GADDR(mkw) (::OpuaTodo::Address<0x##mkw##u>())
+#define OPUA_TODO_MKW_GADDR_CT(mkw) (::OpuaTodo::Address<0x##mkw##u>())
 

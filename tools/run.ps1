@@ -30,18 +30,18 @@ if ($running) { Write-Error "$exeName is already running (pid $($running.Id -joi
 $userData = Join-Path $native 'UserData'
 New-Item -ItemType Directory -Force $userData, (Join-Path $userData 'nand') | Out-Null
 Set-Content -Encoding ascii (Join-Path $native 'portable.txt') 'One Piece: Recompiled Adventure portable root (tools/run.ps1)'
-# OPUC's SC library runs translated and reads /shared2/sys/SYSCONF during OSInit (SCInit 802bca5c). Boot also works
-# without it (SCCheckStatus is HLE'd; checked 2026-11-23). Seed it from OPUC_SYSCONF or the local
+# OPUA's SC library runs translated and reads /shared2/sys/SYSCONF during OSInit (SCInit 802bca5c). Boot also works
+# without it (SCCheckStatus is HLE'd; checked 2026-11-23). Seed it from OPUA_SYSCONF or the local
 # Dolphin NAND until the runtime can
 # generate one (STATUS.md).
 $sysconf = Join-Path $userData 'nand/shared2/sys/SYSCONF'
 if (-not (Test-Path $sysconf)) {
-    $seed = if ($env:OPUC_SYSCONF) { $env:OPUC_SYSCONF } else { Join-Path $data 'dolphin-user/Wii/shared2/sys/SYSCONF' }
+    $seed = if ($env:OPUA_SYSCONF) { $env:OPUA_SYSCONF } else { Join-Path $data 'dolphin-user/Wii/shared2/sys/SYSCONF' }
     if (Test-Path $seed) {
         New-Item -ItemType Directory -Force (Split-Path $sysconf) | Out-Null
         Copy-Item $seed $sysconf
-        Write-Host "[opuc-run] seeded NAND SYSCONF from $seed"
-    } else { Write-Warning "no SYSCONF to seed (set OPUC_SYSCONF); boot continues without one" }
+        Write-Host "[opua-run] seeded NAND SYSCONF from $seed"
+    } else { Write-Warning "no SYSCONF to seed (set OPUA_SYSCONF); boot continues without one" }
 }
 $dvd = (Join-Path $data 'extract/DATA') -replace '\\', '/'
 $nand = (Join-Path $userData 'nand') -replace '\\', '/'
@@ -62,7 +62,7 @@ $llvm = (Get-ChildItem "$env:LOCALAPPDATA/Microsoft/WinGet/Packages/MartinStorsj
     Sort-Object Name -Descending | Select-Object -First 1).FullName
 if ($llvm) { $env:Path = "$llvm;" + $env:Path }   # libc++/libunwind DLLs when the exe is not statically linked
 
-Write-Host "[opuc-run] $Exe $runArgs (timeout ${Seconds}s)"
+Write-Host "[opua-run] $Exe $runArgs (timeout ${Seconds}s)"
 $sw = [Diagnostics.Stopwatch]::StartNew()
 $startArgs = @{ FilePath = $Exe; WorkingDirectory = $native; PassThru = $true; NoNewWindow = $true
     RedirectStandardOutput = $out; RedirectStandardError = $err }
@@ -71,10 +71,10 @@ $p = Start-Process @startArgs
 $shotPath = Join-Path $logs 'run.png'
 function Save-Shot([string] $path) {
     Add-Type -AssemblyName System.Drawing
-    if (-not ('OpucShot' -as [type])) {
+    if (-not ('OpuaShot' -as [type])) {
         Add-Type @'
 using System; using System.Runtime.InteropServices;
-public static class OpucShot {
+public static class OpuaShot {
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L, T, R, B; }
   [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
@@ -84,17 +84,17 @@ public static class OpucShot {
     $p.Refresh()
     $h = $p.MainWindowHandle
     if ($h -eq [IntPtr]::Zero) { Write-Warning "no main window to capture"; return }
-    $r = New-Object OpucShot+RECT
-    [void][OpucShot]::GetWindowRect($h, [ref]$r)
+    $r = New-Object OpuaShot+RECT
+    [void][OpuaShot]::GetWindowRect($h, [ref]$r)
     $w = $r.R - $r.L; $hh = $r.B - $r.T
     if ($w -le 0 -or $hh -le 0) { return }
     $bmp = New-Object System.Drawing.Bitmap $w, $hh
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $dc = $g.GetHdc()
-    [void][OpucShot]::PrintWindow($h, $dc, 2)   # PW_RENDERFULLCONTENT: works for D3D windows
+    [void][OpuaShot]::PrintWindow($h, $dc, 2)   # PW_RENDERFULLCONTENT: works for D3D windows
     $g.ReleaseHdc($dc); $g.Dispose()
     $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
-    Write-Host "[opuc-run] screenshot $path"
+    Write-Host "[opua-run] screenshot $path"
 }
 if ($ShotAt) {
     Get-ChildItem $logs -Filter 'run_*.png' | Remove-Item -ErrorAction SilentlyContinue
@@ -122,5 +122,5 @@ $log = Join-Path $logs 'run.log'
 @("# run.ps1 $(Get-Date -Format s) exe=$Exe seconds=$Seconds exit=$code elapsed=$([int]$sw.Elapsed.TotalSeconds)s",
   '## stdout') + (Get-Content $out -ErrorAction SilentlyContinue) + @('## stderr') + (Get-Content $err -ErrorAction SilentlyContinue) |
     Set-Content -Encoding utf8 $log
-Write-Host "[opuc-run] exit=$code log=$log"
+Write-Host "[opua-run] exit=$code log=$log"
 Get-Content $log -Tail 40

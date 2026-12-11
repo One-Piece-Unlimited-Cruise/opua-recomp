@@ -68,7 +68,7 @@ extern "C" uint32_t SCGetEuRgb60Mode_HLE()
     return 1;
 }
 
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE, 801B1CAC, SCGetEuRgb60Mode_HLE, uint32_t, (), ());
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE, 801B1CAC, SCGetEuRgb60Mode_HLE, uint32_t, (), ());
 
 // Expose the selected emulated NAND identity through the SDK SC APIs.
 
@@ -83,7 +83,7 @@ PPC_NATIVE_OVERRIDE(8030C5D4 /*mkw:801B23A0*/, SCGetProductArea_HLE, uint32_t, (
 extern "C" uint32_t SCGetProductCode_HLE()
 {
     // Original SC storage for the six-byte CODE value.
-    const uint32_t kProductCodeAddress = OPUC_TODO(MKW_GADDR, 803869E0);
+    const uint32_t kProductCodeAddress = OPUA_TODO(MKW_GADDR, 803869E0);
     const std::string& productCode = RuntimeConsoleIdentity::Current().productCode;
     const size_t size = productCode.size() + 1;
     if (!Memory::Contains(kProductCodeAddress, size)) {
@@ -94,7 +94,7 @@ extern "C" uint32_t SCGetProductCode_HLE()
     return kProductCodeAddress;
 }
 
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE, 801B2424, SCGetProductCode_HLE, uint32_t, (), ());
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE, 801B2424, SCGetProductCode_HLE, uint32_t, (), ());
 
 extern "C" uint32_t SCGetProductSN_HLE(uint32_t serialAddress)
 {
@@ -104,15 +104,15 @@ extern "C" uint32_t SCGetProductSN_HLE(uint32_t serialAddress)
         [](uint32_t address, uint32_t value) { Memory::Write32(address, value); });
 }
 
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE, 801B2460, SCGetProductSN_HLE, uint32_t, (uint32_t serialAddress), (serialAddress));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE, 801B2460, SCGetProductSN_HLE, uint32_t, (uint32_t serialAddress), (serialAddress));
 
 extern "C" uint32_t SCGetProductGameRegion_HLE()
 {
-    return LookupProductRegion(OPUC_TODO(MKW_GADDR, 8029CEF8), 4, 5, /* OPUC: 5 regions (JP US EU KR CN) */
+    return LookupProductRegion(OPUA_TODO(MKW_GADDR, 8029CEF8), 4, 5, /* OPUA: 5 regions (JP US EU KR CN) */
                                RuntimeConsoleIdentity::Current().gameRegion);
 }
 
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE, 801B24C8, SCGetProductGameRegion_HLE, uint32_t, (), ());
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE, 801B24C8, SCGetProductGameRegion_HLE, uint32_t, (), ());
 
 // These stubs report every title as installed, so a title-installed check never fails.
 
@@ -125,7 +125,7 @@ extern "C" uint32_t OS__IsTitleInstalled(uint32_t titleIdHi, uint32_t titleIdLo)
     return 1; // Always report installed
 }
 
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE, 801AE4A0, OS__IsTitleInstalled, uint32_t, (uint32_t titleIdHi, uint32_t titleIdLo), (titleIdHi, titleIdLo));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE, 801AE4A0, OS__IsTitleInstalled, uint32_t, (uint32_t titleIdHi, uint32_t titleIdLo), (titleIdHi, titleIdLo));
 
 // 0x801AD1D4 -> OS__CheckInstall(requiredBlocks, titleIdHi, titleIdLo, outFlagsPtr): returns 0 with
 // outFlagsPtr = 0x3 (bit0 has data, bit1 has update; bit2 would be needs-blocks) i.e. fully installed.
@@ -140,4 +140,4 @@ extern "C" uint32_t OS__CheckInstall(uint32_t requiredBlocks, uint32_t titleIdHi
     return 0; // Success
 }
 
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE, 801AD1D4, OS__CheckInstall, uint32_t, (uint32_t requiredBlocks, uint32_t titleIdHi, uint32_t titleIdLo, uint32_t outFlagsPtr), (requiredBlocks, titleIdHi, titleIdLo, outFlagsPtr));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE, 801AD1D4, OS__CheckInstall, uint32_t, (uint32_t requiredBlocks, uint32_t titleIdHi, uint32_t titleIdLo, uint32_t outFlagsPtr), (requiredBlocks, titleIdHi, titleIdLo, outFlagsPtr));

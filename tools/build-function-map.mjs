@@ -1,4 +1,4 @@
-// Builds the translator's function map (one "hexaddr name" line per function start) for an OPUC main.dol.
+// Builds the translator's function map (one "hexaddr name" line per function start) for an OPUA main.dol.
 //
 // Per-game settings live in map_config.json next to the output map (projects/<id>/map_config.json):
 //   { "title": "<MAP.txt header>", "sdkRange": ["8xxxxxxx", "8yyyyyyy"], "fixed": { "8000403c": "__start", ... } }

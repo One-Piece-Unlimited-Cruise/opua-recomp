@@ -5,38 +5,38 @@
 # Must stay compatible with macOS's bash 3.2.
 
 if command -v sha256sum >/dev/null 2>&1; then
-    opuc_sha256_cmd=(sha256sum)
+    opua_sha256_cmd=(sha256sum)
 else
-    opuc_sha256_cmd=(shasum -a 256)
+    opua_sha256_cmd=(shasum -a 256)
 fi
 
-opuc_sha256() {
-    "${opuc_sha256_cmd[@]}" "$@" | awk '{print $1}'
+opua_sha256() {
+    "${opua_sha256_cmd[@]}" "$@" | awk '{print $1}'
 }
 
 # Package provenance uses sorted relative paths followed by their file digests.
-opuc_fingerprint_tree() (
+opua_fingerprint_tree() (
     set -o pipefail
     cd -- "$1" || exit 1
     shift
     local args=(. -name .git -prune -o) dir record digest
     for dir in "$@"; do args+=(-path "./$dir" -prune -o); done
     find "${args[@]}" -type f -print0 | LC_ALL=C sort -z |
-        if [[ ${opuc_sha256_cmd[0]} == sha256sum ]]; then
+        if [[ ${opua_sha256_cmd[0]} == sha256sum ]]; then
             xargs -0 -r sha256sum -z -- | while IFS= read -r -d '' record; do
                 # sha256sum -z emits the digest, two spaces, then the ./ path.
                 printf '%s %s\n' "${record:68}" "${record:0:64}"
             done
         else
             while IFS= read -r -d '' record; do
-                digest=$(opuc_sha256 < "$record") || exit 1
+                digest=$(opua_sha256 < "$record") || exit 1
                 printf '%s %s\n' "${record#./}" "$digest"
             done
-        fi | opuc_sha256
+        fi | opua_sha256
 )
 
 # Prints "<sha>  <relative path>" for every file under each directory, relative to $1.
-opuc_digest_tree() {
+opua_digest_tree() {
     local root=$1; shift
     (
         cd "$root" || exit 1
@@ -44,7 +44,7 @@ opuc_digest_tree() {
         for dir in "$@"; do
             if [[ -d "$dir" ]]; then
                 printf 'tree %s\n' "$dir"
-                find "$dir" -type f -print0 | LC_ALL=C sort -z | xargs -0 "${opuc_sha256_cmd[@]}" /dev/null
+                find "$dir" -type f -print0 | LC_ALL=C sort -z | xargs -0 "${opua_sha256_cmd[@]}" /dev/null
             else
                 printf 'absent %s\n' "$dir"
             fi
@@ -54,75 +54,75 @@ opuc_digest_tree() {
 
 # Content-only digest of a file or directory, independent of where it lives (the AppImage mount
 # path changes every launch).
-opuc_digest_path() {
+opua_digest_path() {
     if [[ -d "$1" ]]; then
-        opuc_digest_tree "$1" . | opuc_sha256
+        opua_digest_tree "$1" . | opua_sha256
     elif [[ -f "$1" ]]; then
-        opuc_sha256 < "$1"
+        opua_sha256 < "$1"
     else
         printf 'absent\n'
     fi
 }
 
 # Same digest as the translator's RuntimeNativeIndexFile.ComputeSourceDigest. $1 = runtime/src.
-opuc_native_source_digest() {
+opua_native_source_digest() {
     (
         cd "$1" || exit 1
         find . -type f \( -iname '*.cpp' -o -iname '*.h' -o -iname '*.hpp' \) -print0 | LC_ALL=C sort -z |
-            xargs -0 "${opuc_sha256_cmd[@]}" /dev/null
-    ) | grep -v '  /dev/null$' | sed 's|  \./|  |' | opuc_sha256
+            xargs -0 "${opua_sha256_cmd[@]}" /dev/null
+    ) | grep -v '  /dev/null$' | sed 's|  \./|  |' | opua_sha256
 }
 
 # The native registrations the translator reads from runtime/src. A current native-index.json
 # stands in for the sources (minus its source digest), so runtime edits that leave the
 # registrations alone keep the translation; a missing or stale index falls back to the sources.
 # $1 = workspace.
-opuc_native_index_identity() {
+opua_native_index_identity() {
     local index="$1/runtime/native-index.json" recorded
-    recorded=$(opuc_read_identity "$index" sourceDigest)
-    if [[ -n "$recorded" && -d "$1/runtime/src" && "$recorded" == "$(opuc_native_source_digest "$1/runtime/src")" ]]; then
-        printf 'native-index %s\n' "$(grep -v '^[[:space:]]*"sourceDigest"[[:space:]]*:' "$index" | opuc_sha256)"
+    recorded=$(opua_read_identity "$index" sourceDigest)
+    if [[ -n "$recorded" && -d "$1/runtime/src" && "$recorded" == "$(opua_native_source_digest "$1/runtime/src")" ]]; then
+        printf 'native-index %s\n' "$(grep -v '^[[:space:]]*"sourceDigest"[[:space:]]*:' "$index" | opua_sha256)"
     else
-        opuc_digest_tree "$1" runtime/src
+        opua_digest_tree "$1" runtime/src
     fi
 }
 
 # Everything the translation depends on: the game's main.dol, the project, native registrations,
 # the translator itself and the build script that drives it.
 # $1 = workspace, $2 = translator file or directory, $3 = build script.
-opuc_translation_identity() {
+opua_translation_identity() {
     local workspace=$1 translator=$2 script=$3
     {
-        printf 'opuc-translation-v1\n'
-        printf 'dol %s\n' "$(opuc_digest_path "$workspace/Assets/main.dol")"
-        printf 'translator %s\n' "$(opuc_digest_path "$translator")"
-        printf 'script %s\n' "$(opuc_digest_path "$script")"
-        opuc_digest_tree "$workspace" projects
-        opuc_native_index_identity "$workspace"
-    } | opuc_sha256
+        printf 'opua-translation-v1\n'
+        printf 'dol %s\n' "$(opua_digest_path "$workspace/Assets/main.dol")"
+        printf 'translator %s\n' "$(opua_digest_path "$translator")"
+        printf 'script %s\n' "$(opua_digest_path "$script")"
+        opua_digest_tree "$workspace" projects
+        opua_native_index_identity "$workspace"
+    } | opua_sha256
 }
 
 # Inputs that make compiled objects unsafe to reuse: compiler/CMake/Ninja versions and the
 # from-source dependency pins. Source changes are excluded; Ninja rebuilds exactly what they touch.
 # $1 = workspace, remaining = tools (C compiler, C++ compiler, cmake, ninja).
-opuc_toolchain_identity() {
+opua_toolchain_identity() {
     local workspace=$1; shift
     local tool
     {
-        printf 'opuc-toolchain-v1\n'
+        printf 'opua-toolchain-v1\n'
         for tool in "$@"; do
             # First line only: clang appends its InstalledDir, which moves with the AppImage mount.
             printf '%s\n' "$("$tool" --version 2>/dev/null | head -n 1)"
         done
-        opuc_digest_tree "$workspace" third_party/aurora/extern third_party/aurora/cmake
-        printf 'aurora %s\n' "$(opuc_digest_path "$workspace/third_party/aurora/CMakeLists.txt")"
-    } | opuc_sha256
+        opua_digest_tree "$workspace" third_party/aurora/extern third_party/aurora/cmake
+        printf 'aurora %s\n' "$(opua_digest_path "$workspace/third_party/aurora/CMakeLists.txt")"
+    } | opua_sha256
 }
 
 # Prints one fact a projects/*/recomp.yml pins: game_id or dol (the main.dol SHA-256).
-# Literal line matching against the fixed shape, like NativeBuildFlags.ps1's Get-OpucProjectPins.
+# Literal line matching against the fixed shape, like NativeBuildFlags.ps1's Get-OpuaProjectPins.
 # $1 = recomp.yml, $2 = fact.
-opuc_project_pin() {
+opua_project_pin() {
     awk -v want="$2" '
         { sub(/\r$/, ""); sub(/#.*/, "") }
         /^[A-Za-z0-9_]+:/ { section = $1; sub(/:.*/, "", section); input = ""; next }
@@ -133,7 +133,7 @@ opuc_project_pin() {
 }
 
 # Prints the first translation entry point of a recomp.yml (translation.entry_points[0]).
-opuc_project_entry_point() {
+opua_project_entry_point() {
     awk '
         { sub(/\r$/, "") }
         /^translation:/ { inside = 1; next }
@@ -145,10 +145,10 @@ opuc_project_entry_point() {
 }
 
 # Prints the recomp.yml of the supported release whose game id is $2. $1 = workspace.
-opuc_project_for_game() {
+opua_project_for_game() {
     local project
     for project in "$1"/projects/*/recomp.yml; do
-        if [[ -f "$project" && "$(opuc_project_pin "$project" game_id)" == "$2" ]]; then
+        if [[ -f "$project" && "$(opua_project_pin "$project" game_id)" == "$2" ]]; then
             printf '%s\n' "$project"
             return 0
         fi
@@ -157,14 +157,14 @@ opuc_project_for_game() {
 }
 
 # Prints the recomp.yml pinned to $2/main.dol after checking any extracted disc header against
-# it, like NativeBuildFlags.ps1's Resolve-OpucProjectForAssets.
+# it, like NativeBuildFlags.ps1's Resolve-OpuaProjectForAssets.
 # $1 = workspace, $2 = assets directory.
-opuc_resolve_project() {
+opua_resolve_project() {
     local project dol_sha game_id disc_id
-    dol_sha=$(opuc_sha256 "$2/main.dol")
+    dol_sha=$(opua_sha256 "$2/main.dol")
     for project in "$1"/projects/*/recomp.yml; do
-        [[ -f "$project" && "$(opuc_project_pin "$project" dol)" == "$dol_sha" ]] || continue
-        game_id=$(opuc_project_pin "$project" game_id)
+        [[ -f "$project" && "$(opua_project_pin "$project" dol)" == "$dol_sha" ]] || continue
+        game_id=$(opua_project_pin "$project" game_id)
         if [[ -f "$2/DATA/sys/boot.bin" ]]; then
             disc_id=$(head -c 6 "$2/DATA/sys/boot.bin")
             if [[ "$disc_id" != "$game_id" ]]; then
@@ -184,7 +184,7 @@ opuc_resolve_project() {
 # data/extract tree. It lives two directories below the workspace, like the original, so
 # workspace_root (../..) still resolves to the workspace. $1 = workspace, $2 = project.
 # Prints the written path.
-opuc_write_build_project() {
+opua_write_build_project() {
     local workspace=$1 project=$2 destination
     destination="$workspace/generated/launcher-project/recomp.yml"
     mkdir -p "$(dirname "$destination")"
@@ -205,19 +205,19 @@ opuc_write_build_project() {
 }
 
 # $1 = JSON file, $2 = key. Prints the recorded string value, or nothing.
-opuc_read_identity() {
+opua_read_identity() {
     [[ -f "$1" ]] || return 0
     grep -o "\"$2\" *: *\"[^\"]*\"" "$1" 2>/dev/null | sed 's/.*"\([^"]*\)"$/\1/' || true
 }
 
-opuc_write_identity() {
+opua_write_identity() {
     printf '{"SchemaVersion":1,"%s":"%s"}\n' "$2" "$3" > "$1"
 }
 
 # Mirrors each named directory from $1 into $2. Unchanged files are left untouched so their
 # timestamps (which clang's PCH validation and Ninja compare) survive; changed and new files are
 # copied fresh and files no longer shipped are removed.
-opuc_sync_tree() {
+opua_sync_tree() {
     local source=$1 destination=$2; shift 2
     local dir relative changed=0 unchanged=0 removed=0
     for dir in "$@"; do

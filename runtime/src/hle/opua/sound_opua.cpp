@@ -15,14 +15,14 @@
 // (uc2:801AE528) because there the gate refused the whole start, TV output included (uc2 Se::SpawnVoice
 // 801AFD80 returned -2). In OPUA the same force would only start remote-line voices nobody hears, so it is dropped.
 //
-// OPUC_TRACE_SE=1: one log line per sound start (80046874, wrapped as uc2:801AFD80 was), with the caller, the
+// OPUA_TRACE_SE=1: one log line per sound start (80046874, wrapped as uc2:801AFD80 was), with the caller, the
 // remote flag and the result (the default r13-0x7E2C value for a refused start).
 // Switch: OPUA_HLE_SOUND_TRACE=0 removes the wrapper's work (opua_hle_switch.h).
 #include "abi_bridge.h"
 #include "guest_function_imports.h"
 #include "memory.h"
 #include "runtime_log.h"
-#include "hle/opuc/opua_hle_switch.h"
+#include "hle/opua/opua_hle_switch.h"
 
 #include <cstdint>
 #include <cstdlib>
@@ -32,7 +32,7 @@ constexpr uint32_t kSoundStartAddr = 0x80046874u;  /*uc2:801AFD80*/
 }
 
 extern "C" void OpuaSe_SoundStart(CpuContext* ctx) {
-    static const bool trace = OpuaHleEnabled("OPUA_HLE_SOUND_TRACE") && std::getenv("OPUC_TRACE_SE") != nullptr;
+    static const bool trace = OpuaHleEnabled("OPUA_HLE_SOUND_TRACE") && std::getenv("OPUA_TRACE_SE") != nullptr;
     const uint32_t id = ctx->gpr[3], lr = ctx->lr, remote = ctx->gpr[8];
     GuestFunctions::NextTranslation(kSoundStartAddr)(ctx);
     if (trace)

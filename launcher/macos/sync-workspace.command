@@ -25,7 +25,7 @@ if (( needs_workspace_refresh )); then
         # in place; unchanged files keep their timestamps so the incremental native build survives.
         # shellcheck source=../build-cache.sh
         source "$workspace_source/launcher/build-cache.sh"
-        opuc_sync_tree "$workspace_source" "$workspace" third_party projects runtime translator launcher
+        opua_sync_tree "$workspace_source" "$workspace" third_party projects runtime translator launcher
         /usr/bin/ditto "$source_bundle_version" "$workspace_bundle_version"
     fi
 fi

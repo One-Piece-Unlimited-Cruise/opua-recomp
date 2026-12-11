@@ -30,10 +30,10 @@ void observe_copy(TextureHandle target, ClipRect rect, bool clearColor, bool cle
 
 extern "C" {
 int g_gxFrameCount = 0;
-// GXCopyDisp reports OPUC milestones and lifts the startup cover; the fixture links neither
-// hle/opuc/milestones.cpp nor settings_overlay.cpp.
-void OpucMilestone(const char*) {}
-void OpucCountCopyDisp() {}
+// GXCopyDisp reports OPUA milestones and lifts the startup cover; the fixture links neither
+// hle/opua/milestones.cpp nor settings_overlay.cpp.
+void OpuaMilestone(const char*) {}
+void OpuaCountCopyDisp() {}
 }
 namespace settings_overlay {
 void NotifyStrapInputAccepted() noexcept {}

@@ -78,12 +78,12 @@ extern "C" void SCGetBtCmpDevInfoArray_HLE(CpuContext* ctx) {
         BluetoothSysconf::SetReturn(ctx, 0);
     }
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801B1EE8, SCGetBtCmpDevInfoArray_HLE, (CpuContext* ctx), (ctx));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801B1EE8, SCGetBtCmpDevInfoArray_HLE, (CpuContext* ctx), (ctx));
 
 extern "C" void SCSetBtCmpDevInfoArray_HLE(CpuContext* ctx) {
     BluetoothSysconf::SetReturn(ctx, 1);
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801B1EF4, SCSetBtCmpDevInfoArray_HLE, (CpuContext* ctx), (ctx));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801B1EF4, SCSetBtCmpDevInfoArray_HLE, (CpuContext* ctx), (ctx));
 
 extern "C" void SCGetBtDpdSensibility_HLE(CpuContext* ctx) {
     BluetoothSysconf::SetReturn(ctx, static_cast<uint32_t>(std::clamp(RuntimeConfigFile::WiiIrSensitivity(), 1, 5)));

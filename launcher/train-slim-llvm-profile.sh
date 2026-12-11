@@ -35,7 +35,7 @@ archive=$(cd "$(dirname "$archive")" && pwd)/$(basename "$archive")
 rm -rf "$work"; mkdir -p "$work"; work=$(cd "$work" && pwd)
 
 # The instrumented compiler staged with CMake and Ninja exactly as the release toolchain is.
-OPUC_SLIM_LLVM_ARCHIVE="$archive" bash "$script_dir/prepare-portable-tools.sh" --arch "$arch" --destination "$work/portable-tools"
+OPUA_SLIM_LLVM_ARCHIVE="$archive" bash "$script_dir/prepare-portable-tools.sh" --arch "$arch" --destination "$work/portable-tools"
 # Only the training run's profiles count, not the staging smoke tests.
 rm -rf "$profile_dir"; mkdir -p "$profile_dir"; profile_dir=$(cd "$profile_dir" && pwd)
 

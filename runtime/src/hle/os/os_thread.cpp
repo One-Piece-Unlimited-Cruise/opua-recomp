@@ -533,7 +533,7 @@ extern "C" void OSDetachThread_HLE_801aa4ec(CpuContext* ctx)
 
     OS__RestoreInterrupts_801a65d4(irqState);
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801AA4EC, OSDetachThread_HLE_801aa4ec, (CpuContext* ctx), (ctx));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801AA4EC, OSDetachThread_HLE_801aa4ec, (CpuContext* ctx), (ctx));
 
 extern "C" void OSSuspendThread_HLE_801aa6a8(CpuContext* ctx)
 {

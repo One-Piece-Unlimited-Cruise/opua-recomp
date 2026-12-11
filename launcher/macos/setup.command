@@ -117,7 +117,7 @@ fi
 source "$workspace/launcher/build-cache.sh"
 "$workspace/launcher/macos/extract-disc.command" --workspace "$workspace" --game "$game" \
     --assets-dir "$workspace/Assets" --nodtool "$nodtool"
-opuc_resolve_project "$workspace" "$workspace/Assets" >/dev/null || fail 'the extracted game cannot be built'
+opua_resolve_project "$workspace" "$workspace/Assets" >/dev/null || fail 'the extracted game cannot be built'
 
 icon_dir="$workspace/build/icon"
 "$setup_cli" make-icon --data-root "$workspace/Assets/DATA" --out "$icon_dir" >/dev/null ||

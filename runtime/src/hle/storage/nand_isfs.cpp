@@ -66,7 +66,7 @@ static bool IsValidGuestRange(uint32_t address, uint32_t size) {
     return size == 0 || (address != 0 && Memory::Contains(address, size));
 }
 
-// ---- OPUC: OPUC_TRACE_NAND=1 logs every IOS call into the NAND/ISFS HLE with its path, command and result ----
+// ---- OPUA: OPUA_TRACE_NAND=1 logs every IOS call into the NAND/ISFS HLE with its path, command and result ----
 static int32_t NAND_IOS_Open_Impl(uint32_t pathPtr, uint32_t mode);
 static int32_t NAND_IOS_Close_Impl(uint32_t fd);
 static int32_t NAND_IOS_Read_Impl(uint32_t fd, uint32_t bufferPtr, uint32_t length);
@@ -75,11 +75,11 @@ static int32_t NAND_IOS_Seek_Impl(uint32_t fd, int32_t offset, int32_t whence);
 static int32_t NAND_IOS_Ioctl_Impl(uint32_t fd, uint32_t cmd, uint32_t inBufPtr, uint32_t inLen, uint32_t outBufPtr, uint32_t outLen);
 static int32_t NAND_IOS_Ioctlv_Impl(uint32_t fd, uint32_t cmd, uint32_t numIn, uint32_t numOut, uint32_t vectorPtr);
 namespace {
-bool OpucNandTrace() {
-    static const bool on = [] { const char* v = std::getenv("OPUC_TRACE_NAND"); return v && v[0] == '1'; }();
+bool OpuaNandTrace() {
+    static const bool on = [] { const char* v = std::getenv("OPUA_TRACE_NAND"); return v && v[0] == '1'; }();
     return on;
 }
-std::string OpucGuestPath(uint32_t addr) {
+std::string OpuaGuestPath(uint32_t addr) {
     std::string out;
     if (addr == 0) return out;
     try {
@@ -94,52 +94,52 @@ std::string OpucGuestPath(uint32_t addr) {
 // ISFS ioctls carry a path at in+0 (GetAttr/Delete/Rename) or in+6 (CreateDir 3, SetAttr 5, CreateFile 9: ISFSAttr =
 // owner u32, group u16, path). The SDK leaves owner/group unset, so in+0 can still hold the previous call's path text
 // (the shared IPC buffer): choose the offset by command, not by content.
-std::string OpucIoctlPath(uint32_t in, uint32_t cmd) {
+std::string OpuaIoctlPath(uint32_t in, uint32_t cmd) {
     const bool attr = cmd == 0x3 || cmd == 0x5 || cmd == 0x9;
-    std::string p = OpucGuestPath(attr ? in + 6 : in);
+    std::string p = OpuaGuestPath(attr ? in + 6 : in);
     return (!p.empty() && p[0] == '/') ? p : std::string();
 }
 } // namespace
 extern "C" int32_t NAND_IOS_Open_HLE(uint32_t pathPtr, uint32_t mode) {
     const int32_t r = NAND_IOS_Open_Impl(pathPtr, mode);
-    if (OpucNandTrace()) std::fprintf(stderr, "[opuc-nand] open '%s' mode=%u -> %d\n", OpucGuestPath(pathPtr).c_str(), mode, r);
+    if (OpuaNandTrace()) std::fprintf(stderr, "[opua-nand] open '%s' mode=%u -> %d\n", OpuaGuestPath(pathPtr).c_str(), mode, r);
     return r;
 }
 extern "C" int32_t NAND_IOS_Close_HLE(uint32_t fd) {
     const int32_t r = NAND_IOS_Close_Impl(fd);
-    if (OpucNandTrace()) std::fprintf(stderr, "[opuc-nand] close fd=%u -> %d\n", fd, r);
+    if (OpuaNandTrace()) std::fprintf(stderr, "[opua-nand] close fd=%u -> %d\n", fd, r);
     return r;
 }
 extern "C" int32_t NAND_IOS_Read_HLE(uint32_t fd, uint32_t bufferPtr, uint32_t length) {
     const int32_t r = NAND_IOS_Read_Impl(fd, bufferPtr, length);
-    if (OpucNandTrace()) std::fprintf(stderr, "[opuc-nand] read fd=%u len=0x%X -> %d\n", fd, length, r);
+    if (OpuaNandTrace()) std::fprintf(stderr, "[opua-nand] read fd=%u len=0x%X -> %d\n", fd, length, r);
     return r;
 }
 extern "C" int32_t NAND_IOS_Write_HLE(uint32_t fd, uint32_t bufferPtr, uint32_t length) {
     const int32_t r = NAND_IOS_Write_Impl(fd, bufferPtr, length);
-    if (OpucNandTrace()) std::fprintf(stderr, "[opuc-nand] write fd=%u len=0x%X -> %d\n", fd, length, r);
+    if (OpuaNandTrace()) std::fprintf(stderr, "[opua-nand] write fd=%u len=0x%X -> %d\n", fd, length, r);
     return r;
 }
 extern "C" int32_t NAND_IOS_Seek_HLE(uint32_t fd, int32_t offset, int32_t whence) {
     const int32_t r = NAND_IOS_Seek_Impl(fd, offset, whence);
-    if (OpucNandTrace()) std::fprintf(stderr, "[opuc-nand] seek fd=%u off=%d whence=%d -> %d\n", fd, offset, whence, r);
+    if (OpuaNandTrace()) std::fprintf(stderr, "[opua-nand] seek fd=%u off=%d whence=%d -> %d\n", fd, offset, whence, r);
     return r;
 }
 extern "C" int32_t NAND_IOS_Ioctl_HLE(uint32_t fd, uint32_t cmd, uint32_t inBufPtr, uint32_t inLen, uint32_t outBufPtr, uint32_t outLen) {
     const int32_t r = NAND_IOS_Ioctl_Impl(fd, cmd, inBufPtr, inLen, outBufPtr, outLen);
-    if (OpucNandTrace()) std::fprintf(stderr, "[opuc-nand] ioctl fd=%u cmd=0x%X in=0x%X/%u out=%u '%s' -> %d\n", fd, cmd, inBufPtr, inLen, outLen, OpucIoctlPath(inBufPtr, cmd).c_str(), r);
+    if (OpuaNandTrace()) std::fprintf(stderr, "[opua-nand] ioctl fd=%u cmd=0x%X in=0x%X/%u out=%u '%s' -> %d\n", fd, cmd, inBufPtr, inLen, outLen, OpuaIoctlPath(inBufPtr, cmd).c_str(), r);
     return r;
 }
 extern "C" int32_t NAND_IOS_Ioctlv_HLE(uint32_t fd, uint32_t cmd, uint32_t numIn, uint32_t numOut, uint32_t vectorPtr) {
     const int32_t r = NAND_IOS_Ioctlv_Impl(fd, cmd, numIn, numOut, vectorPtr);
-    if (OpucNandTrace()) {
+    if (OpuaNandTrace()) {
         uint32_t v0 = 0;
         try { v0 = vectorPtr ? Memory::Read32(vectorPtr) : 0; } catch (...) {}
-        std::fprintf(stderr, "[opuc-nand] ioctlv fd=%u cmd=0x%X in=%u out=%u '%s' -> %d\n", fd, cmd, numIn, numOut, OpucGuestPath(v0).c_str(), r);
+        std::fprintf(stderr, "[opua-nand] ioctlv fd=%u cmd=0x%X in=%u out=%u '%s' -> %d\n", fd, cmd, numIn, numOut, OpuaGuestPath(v0).c_str(), r);
     }
     return r;
 }
-// ---- end OPUC trace ----
+// ---- end OPUA trace ----
 
 static int32_t NAND_IOS_Open_Impl(uint32_t pathPtr, uint32_t mode) {
     const std::string pathStorage = ReadGuestCString(pathPtr);
@@ -208,7 +208,7 @@ extern "C" void NAND_IOS_OpenBody_HLE_801938FC(CpuContext* ctx) {
     ctx->gpr[3] = static_cast<uint32_t>(result);
     ctx->gpr[1] = ctx->gpr[1] + 32u;
 }
-OPUC_UNBOUND(REGISTER_NATIVE_REPLACEMENT_AS, 0x801938FC, NAND_IOS_OpenBody_HLE_801938FC, "NAND_IOS_OpenBody_HLE_801938FC");
+OPUA_UNBOUND(REGISTER_NATIVE_REPLACEMENT_AS, 0x801938FC, NAND_IOS_OpenBody_HLE_801938FC, "NAND_IOS_OpenBody_HLE_801938FC");
 
 static int32_t NAND_IOS_Close_Impl(uint32_t fd) {
     if (fd == ISFS_DEV_FD) {
@@ -743,7 +743,7 @@ static int32_t NAND_IOS_Ioctlv_Impl(
         }
 
         switch (cmd) {
-            // Device identity and signing need the console's ECC keys. OPUC never asks for them (its ES library is
+            // Device identity and signing need the console's ECC keys. OPUA never asks for them (its ES library is
             // ESP_InitLib / CloseLib / GetDataDir / GetTitleId, answered in esp.cpp; vault entities/boot-flow), so
             // they are not emulated: a request is reported and refused.
             case ES_IOCTL_GETDEVICEID:

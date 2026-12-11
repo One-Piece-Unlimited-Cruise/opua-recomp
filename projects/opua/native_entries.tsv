@@ -1,3 +1,3 @@
 # OPUA-native registrations (no /*mkw:*/ marker) at addresses that are not function starts in MAP.txt. Read by tools/check-bindings.mjs.
 # OPUAADDR<TAB>kind<TAB>note (cite main.dol of RIPEAF)
-80003FF0	slot	OpuaDev_ItemsClosed (runtime/src/hle/opuc/dev_menu.cpp): the Cheats > Items page close callback the game calls through WindowMenuItem +0x10 (set by 800d3af0); below __check_pad3 80004000, the first MAP entry; no game code or data is read there
+80003FF0	slot	OpuaDev_ItemsClosed (runtime/src/hle/opua/dev_menu.cpp): the Cheats > Items page close callback the game calls through WindowMenuItem +0x10 (set by 800d3af0); below __check_pad3 80004000, the first MAP entry; no game code or data is read there

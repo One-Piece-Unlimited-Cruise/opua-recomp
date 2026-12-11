@@ -23,8 +23,8 @@ constexpr uint32_t kSamplesPerFrame = 96;
 constexpr uint32_t kChannels = 3;
 
 // .sdata2 constants the guest function loads through r2.
-const uint32_t kOneConstantAddr = OPUC_TODO(MKW_GADDR, 80388588);   // 1.0f
-const uint32_t kScaleConstantAddr = OPUC_TODO(MKW_GADDR, 8038858C); // 0.6f send pre-scale
+const uint32_t kOneConstantAddr = OPUA_TODO(MKW_GADDR, 80388588);   // 1.0f
+const uint32_t kScaleConstantAddr = OPUA_TODO(MKW_GADDR, 8038858C); // 0.6f send pre-scale
 
 // AXFX_REVERBSTD_EXP field offsets (byte offsets into the struct in r4).
 constexpr uint32_t kFieldPreDelayCoef = 0x18;
@@ -345,7 +345,7 @@ extern "C" void AXFXReverbStdExpCallback_8012b830(CpuContext* ctx) {
     try {
         flags = Memory::Read32(stateAddr + ReverbStd::kFieldFlags);
     } catch (const Memory::AccessViolation&) {
-        OPUC_TODO(MKW_GUEST_FUNC, 8012B830)(ctx);
+        OPUA_TODO(MKW_GUEST_FUNC, 8012B830)(ctx);
         return;
     }
     if (flags != 0) {
@@ -363,12 +363,12 @@ extern "C" void AXFXReverbStdExpCallback_8012b830(CpuContext* ctx) {
         built = false;
     }
     if (!built) {
-        OPUC_TODO(MKW_GUEST_FUNC, 8012B830)(ctx);
+        OPUA_TODO(MKW_GUEST_FUNC, 8012B830)(ctx);
         return;
     }
 
     ReverbStd::Render(stateAddr, frame);
 }
 
-OPUC_UNBOUND(REGISTER_NATIVE_FUNCTION_AS, 0x8012B830, AXFXReverbStdExpCallback_8012b830,
+OPUA_UNBOUND(REGISTER_NATIVE_FUNCTION_AS, 0x8012B830, AXFXReverbStdExpCallback_8012b830,
                             "AXFXReverbStdExpCallback_8012b830");

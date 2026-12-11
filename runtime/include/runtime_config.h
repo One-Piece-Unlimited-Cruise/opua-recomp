@@ -82,13 +82,13 @@ struct RuntimeUserConfig {
     std::vector<std::string> overlayRoots;
     std::optional<bool> rumbleEnabled;
     std::optional<int32_t> muteHotkey;
-    // Mouse camera (hle/opuc/wiimote_opuc.cpp; the Play tab's mouse look, not in the game): the mouse is captured on
+    // Mouse camera (hle/opua/wiimote_opua.cpp; the Play tab's mouse look, not in the game): the mouse is captured on
     // the field and turns the follow camera; sensitivity scales 0.0025 rad per pixel, invert flips the vertical.
     std::optional<bool> mouseCamera;
     std::optional<float> mouseCameraSensitivity;
-    // [game] pc_button_art: the keyboard / mouse key art in place of the Wii Remote buttons (hle/opuc/pc_pictures.cpp).
+    // [game] pc_button_art: the keyboard / mouse key art in place of the Wii Remote buttons (hle/opua/pc_pictures.cpp).
     std::optional<bool> pcButtonArt;
-    // [game] dev_menu: the Cheats entry in the pause menu (hle/opuc/dev_menu.cpp; not in the game).
+    // [game] dev_menu: the Cheats entry in the pause menu (hle/opua/dev_menu.cpp; not in the game).
     std::optional<bool> devMenu;
     std::optional<bool> mouseCameraInvertY;
 };

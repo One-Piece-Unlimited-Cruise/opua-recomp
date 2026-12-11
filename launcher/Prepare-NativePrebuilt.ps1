@@ -80,13 +80,13 @@ $exportDirectory = Join-Path $stage 'export'
 
 $oldPath = $env:PATH
 try {
-    $env:PATH = Get-OpucToolchainPath $portableTools
+    $env:PATH = Get-OpuaToolchainPath $portableTools
 
-    $configure = Get-OpucNativeConfigureArguments -SourceDirectory $runtimeSource -BuildDirectory $stage `
+    $configure = Get-OpuaNativeConfigureArguments -SourceDirectory $runtimeSource -BuildDirectory $stage `
         -Ninja $ninja -CCompiler $cc -CxxCompiler $cxx -ResourceCompiler $windres `
         -AuroraDirectory $auroraSource -DependenciesDirectory $dependencies `
-        -AdditionalArguments @("-DMKW_NATIVE_PREBUILT_EXPORT_DIR=$(ConvertTo-OpucCMakePath $exportDirectory)")
-    Invoke-Checked $cmake $configure 'Configuring the aurora/third-party staging build' -LogPrefix 'OPUCNP'
+        -AdditionalArguments @("-DMKW_NATIVE_PREBUILT_EXPORT_DIR=$(ConvertTo-OpuaCMakePath $exportDirectory)")
+    Invoke-Checked $cmake $configure 'Configuring the aurora/third-party staging build' -LogPrefix 'OPUANP'
 
     $metaPath = Join-Path $exportDirectory 'meta.txt'
     Assert-File $metaPath 'Native prebuilt export metadata'
@@ -99,11 +99,11 @@ try {
         throw 'The staging configure exported no runtime_fingerprint; the x86_64 package must carry the runtime archive.'
     }
 
-    # opuc_np_probe links exactly what opuc_runtime_common and the public products
+    # opua_np_probe links exactly what opua_runtime_common and the public products
     # link, so building it compiles the whole redistributable closure and nothing
     # else - and a successful link proves the harvested archives are complete.
-    Invoke-Checked $cmake @('--build', $stage, '--target', 'opuc_np_probe', '--target', 'opuc_runtime',
-        '--parallel', "$Parallel") 'Building the aurora/third-party closure and the runtime' -LogPrefix 'OPUCNP'
+    Invoke-Checked $cmake @('--build', $stage, '--target', 'opua_np_probe', '--target', 'opua_runtime',
+        '--parallel', "$Parallel") 'Building the aurora/third-party closure and the runtime' -LogPrefix 'OPUANP'
 } finally {
     $env:PATH = $oldPath
 }
@@ -159,10 +159,10 @@ function Subtract-Ordered([string[]]$All, [string[]]$Remove) {
     return $result.ToArray()
 }
 
-$probeCompile = Get-NinjaStatementVariables $ninjaLines 'CXX_COMPILER__opuc_np_probe_unscanned_Release'
-$controlCompile = Get-NinjaStatementVariables $ninjaLines 'CXX_COMPILER__opuc_np_probe_control_unscanned_Release'
-$probeLink = Get-NinjaStatementVariables $ninjaLines 'CXX_EXECUTABLE_LINKER__opuc_np_probe_Release'
-$controlLink = Get-NinjaStatementVariables $ninjaLines 'CXX_EXECUTABLE_LINKER__opuc_np_probe_control_Release'
+$probeCompile = Get-NinjaStatementVariables $ninjaLines 'CXX_COMPILER__opua_np_probe_unscanned_Release'
+$controlCompile = Get-NinjaStatementVariables $ninjaLines 'CXX_COMPILER__opua_np_probe_control_unscanned_Release'
+$probeLink = Get-NinjaStatementVariables $ninjaLines 'CXX_EXECUTABLE_LINKER__opua_np_probe_Release'
+$controlLink = Get-NinjaStatementVariables $ninjaLines 'CXX_EXECUTABLE_LINKER__opua_np_probe_control_Release'
 
 $includeArguments = Subtract-Ordered (Split-NinjaList (Get-NinjaValue $probeCompile 'INCLUDES')) `
     (Split-NinjaList (Get-NinjaValue $controlCompile 'INCLUDES'))
@@ -228,7 +228,7 @@ function Copy-Harvested([string]$SourcePath, [string]$SubDirectory) {
 foreach ($name in ($targets.Keys | Sort-Object)) {
     $target = $targets[$name]
     if (-not (Test-Path -LiteralPath $target.LinkerFile -PathType Leaf)) {
-        # Not part of the closure opuc_np_probe pulled in; deliberately not shipped.
+        # Not part of the closure opua_np_probe pulled in; deliberately not shipped.
         continue
     }
     $relativeLinker = Copy-Harvested $target.LinkerFile 'lib'
@@ -238,18 +238,18 @@ foreach ($name in ($targets.Keys | Sort-Object)) {
         }
         $relativeRuntime = Copy-Harvested $target.File 'bin'
         $sharedImports.Add([pscustomobject]@{
-            Target = "opuc_np::$name"; Runtime = $relativeRuntime; Implib = $relativeLinker })
-        $linkerFileToReference[$target.LinkerFile] = "opuc_np::$name"
+            Target = "opua_np::$name"; Runtime = $relativeRuntime; Implib = $relativeLinker })
+        $linkerFileToReference[$target.LinkerFile] = "opua_np::$name"
     } else {
         $linkerFileToReference[$target.LinkerFile] = "`@PKG`@/$relativeLinker"
     }
 }
 if ($sharedImports.Count -eq 0) { throw 'No shared libraries were harvested; the SDL/zlib/libpng DLLs would be missing.' }
 if ($dawnLinkerFile) { $linkerFileToReference[$dawnLinkerFile] = 'dawn::webgpu_dawn' }
-$runtimeTarget = $targets['opuc_runtime']
+$runtimeTarget = $targets['opua_runtime']
 if ($null -eq $runtimeTarget -or $runtimeTarget.Type -ne 'STATIC_LIBRARY' -or
     -not $linkerFileToReference.ContainsKey($runtimeTarget.LinkerFile)) {
-    throw 'The runtime archive (opuc_runtime) was not built and harvested.'
+    throw 'The runtime archive (opua_runtime) was not built and harvested.'
 }
 $runtimeArchiveReference = $linkerFileToReference[$runtimeTarget.LinkerFile]
 
@@ -374,12 +374,12 @@ $generatedPath = Join-Path $package 'native_prebuilt.cmake'
 # --- Provenance ---
 # The pinned Dawn tree is what this harvest compiled against; without its digest the
 # consumer-side ABI check would silently pass on a mismatched Dawn.
-$dawnRuntimeHash = Get-OpucDawnRuntimeSha256 $dependencies
+$dawnRuntimeHash = Get-OpuaDawnRuntimeSha256 $dependencies
 if (-not $dawnRuntimeHash) {
     throw "The pinned Dawn runtime is missing: $(Join-Path $dependencies 'dawn_prebuilt\bin\webgpu_dawn.dll')"
 }
 
-$auroraSourceFingerprint = Get-OpucAuroraSourceFingerprint $auroraSource
+$auroraSourceFingerprint = Get-OpuaAuroraSourceFingerprint $auroraSource
 if (-not $auroraSourceFingerprint) {
     throw "The aurora source tree could not be fingerprinted: $auroraSource"
 }
@@ -387,7 +387,7 @@ if (-not $auroraSourceFingerprint) {
 # The harvested runtime archive is compiled against this tree's headers, so it
 # is recorded for the same reason as the aurora fingerprint above.
 $thirdPartyDirectory = Join-Path $runtimeSource 'third_party'
-$thirdPartySourceFingerprint = Get-OpucThirdPartySourceFingerprint $thirdPartyDirectory
+$thirdPartySourceFingerprint = Get-OpuaThirdPartySourceFingerprint $thirdPartyDirectory
 if (-not $thirdPartySourceFingerprint) {
     throw "The vendored third-party tree could not be fingerprinted: $thirdPartyDirectory"
 }
@@ -396,7 +396,7 @@ $contents = @(Get-ChildItem -LiteralPath $package -Recurse -File | ForEach-Objec
     [pscustomobject][ordered]@{
         Path = $_.FullName.Substring($package.Length + 1).Replace('\', '/')
         Bytes = $_.Length
-        Sha256 = Get-OpucFileSha256 $_.FullName
+        Sha256 = Get-OpuaFileSha256 $_.FullName
     }
 } | Sort-Object Path)
 
@@ -406,9 +406,9 @@ $provenance = [ordered]@{
     # A precompiled archive is only interchangeable with locally compiled objects
     # when the compiler and the flag set are bit-for-bit the ones the user's
     # machine will use. LocalBuild.ps1 re-checks both before consuming this.
-    CompilerSha256 = Get-OpucFileSha256 $clangBinary
+    CompilerSha256 = Get-OpuaFileSha256 $clangBinary
     CompilerVersion = $meta['cxx_compiler_version']
-    FlagFingerprint = Get-OpucNativeFlagFingerprint
+    FlagFingerprint = Get-OpuaNativeFlagFingerprint
     DawnVersion = $meta['aurora_dawn_version']
     # The version tag is not a content identity: the upstream prebuilt asset is
     # mutable, so record the digest of the Dawn runtime these archives were

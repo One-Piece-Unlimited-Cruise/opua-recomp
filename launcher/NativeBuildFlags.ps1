@@ -14,7 +14,7 @@ function Assert-Directory([string]$Path, [string]$Description) {
     if (-not (Test-Path -LiteralPath $Path -PathType Container)) { throw "$Description is missing: $Path" }
 }
 
-function Get-OpucFileSha256([string]$Path) {
+function Get-OpuaFileSha256([string]$Path) {
     <#
     Lower-case SHA-256 of one file. -LiteralPath is required: Get-FileHash treats a positional
     path as a wildcard, so an install directory containing [, ] or * would hash the wrong file.
@@ -22,7 +22,7 @@ function Get-OpucFileSha256([string]$Path) {
     return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 
-function Get-OpucToolchainPath([string]$ToolchainRoot) {
+function Get-OpuaToolchainPath([string]$ToolchainRoot) {
     <#
     The scrubbed PATH a bundled-toolchain build runs with. The bundled toolchain must be the only
     one visible, or an ambient Visual Studio/MSYS install on PATH could pull in its own headers,
@@ -40,7 +40,7 @@ function Get-OpucToolchainPath([string]$ToolchainRoot) {
     ) -join ';')
 }
 
-function Get-OpucBuildSafePath([string]$Path, [string]$Kind, [string]$MarkerFile) {
+function Get-OpuaBuildSafePath([string]$Path, [string]$Kind, [string]$MarkerFile) {
     <#
     The Windows native build passes workspace paths through CMake, Ninja response files and
     clang, which do not all interpret quotes the same way. Keep those paths plain even when the
@@ -80,7 +80,7 @@ function Get-OpucBuildSafePath([string]$Path, [string]$Kind, [string]$MarkerFile
                 New-Item -ItemType Junction -Path $link -Target $full -ErrorAction Stop | Out-Null
             }
             Assert-File (Join-Path $link $MarkerFile) "$Kind junction marker"
-            Write-Host "OPUCBUILD: Building the $Kind through $link, because $full contains characters the native build cannot quote reliably"
+            Write-Host "OPUABUILD: Building the $Kind through $link, because $full contains characters the native build cannot quote reliably"
             return $link
         } catch {
             $failures += "$link ($($_.Exception.Message))"
@@ -91,7 +91,7 @@ function Get-OpucBuildSafePath([string]$Path, [string]$Kind, [string]$MarkerFile
         'letters, digits and spaces, or make a safe junction location available.')
 }
 
-function Get-OpucProjectPins([string]$ProjectFile) {
+function Get-OpuaProjectPins([string]$ProjectFile) {
     <#
     The One Piece Unlimited Adventure facts pinned by a projects/*/recomp.yml (game identity, the
     clean main.dol digest and its workspace-relative path, the translation entry point), read from
@@ -128,7 +128,7 @@ function Get-OpucProjectPins([string]$ProjectFile) {
     return $pins
 }
 
-function Set-OpucProjectDolPath([string]$ProjectFile, [string]$DolPath) {
+function Set-OpuaProjectDolPath([string]$ProjectFile, [string]$DolPath) {
     <#
     Rewrites inputs.dol.path of a staged recomp.yml. The repository's project reads the developer's
     extracted disc (data/extract/DATA/sys/main.dol); an installed build workspace keeps its copy at
@@ -151,19 +151,19 @@ function Set-OpucProjectDolPath([string]$ProjectFile, [string]$DolPath) {
     }
     if ($rewritten -ne 1) { throw "$ProjectFile has $rewritten inputs.dol.path lines; expected exactly one." }
     [IO.File]::WriteAllLines($ProjectFile, $lines, (New-Object Text.UTF8Encoding($false)))
-    if ((Get-OpucProjectPins $ProjectFile).DolPath -ne $DolPath) {
+    if ((Get-OpuaProjectPins $ProjectFile).DolPath -ne $DolPath) {
         throw "Rewriting inputs.dol.path of $ProjectFile did not take effect."
     }
 }
 
-function Resolve-OpucProjectForAssets([string]$Workspace, [string]$AssetsDirectory) {
+function Resolve-OpuaProjectForAssets([string]$Workspace, [string]$AssetsDirectory) {
     <#
     The translation project pinned to the main.dol in AssetsDirectory. The only supported release
     is the clean NTSC-U RIPEAF disc; any other executable is refused before translation starts.
     #>
-    $dolSha = Get-OpucFileSha256 (Join-Path $AssetsDirectory 'main.dol')
+    $dolSha = Get-OpuaFileSha256 (Join-Path $AssetsDirectory 'main.dol')
     foreach ($file in Get-ChildItem -LiteralPath (Join-Path $Workspace 'projects') -Filter 'recomp.yml' -Recurse -File) {
-        $pins = Get-OpucProjectPins $file.FullName
+        $pins = Get-OpuaProjectPins $file.FullName
         if ($pins.DolSha256 -ne $dolSha) { continue }
         return [pscustomobject]@{ Path = $file.FullName; Pins = $pins }
     }
@@ -171,7 +171,7 @@ function Resolve-OpucProjectForAssets([string]$Workspace, [string]$AssetsDirecto
 }
 
 function Invoke-Checked([string]$FilePath, [string[]]$Arguments, [string]$Description,
-    [string]$LogPrefix = 'OPUCBUILD', [string]$StepId = '', [bool]$WaitForProcessTree = $true,
+    [string]$LogPrefix = 'OPUABUILD', [string]$StepId = '', [bool]$WaitForProcessTree = $true,
     [int]$TimeoutSeconds = 0) {
     <#
     Runs a build tool and turns a non-zero exit code into a described failure. By default,
@@ -219,11 +219,11 @@ function Invoke-Checked([string]$FilePath, [string[]]$Arguments, [string]$Descri
     if ($exitCode -ne 0) { throw "$Description failed with exit code $exitCode." }
 }
 
-function Get-OpucNativeFixedConfigureFlags {
+function Get-OpuaNativeFixedConfigureFlags {
     <#
     The path-independent half of the configure command line, identical on every machine, which is
     what makes one precompiled aurora/third-party package valid for all users. Path-bearing
-    arguments are added separately by Get-OpucNativeConfigureArguments and excluded from the fingerprint.
+    arguments are added separately by Get-OpuaNativeConfigureArguments and excluded from the fingerprint.
     #>
     return @(
         '-DCMAKE_BUILD_TYPE=Release',
@@ -234,12 +234,12 @@ function Get-OpucNativeFixedConfigureFlags {
     )
 }
 
-function Get-OpucNativeFlagFingerprint {
+function Get-OpuaNativeFlagFingerprint {
     <#
     .SYNOPSIS
     SHA-256 over the canonical flag list, used to reject a stale package.
     #>
-    $canonical = (Get-OpucNativeFixedConfigureFlags) -join "`n"
+    $canonical = (Get-OpuaNativeFixedConfigureFlags) -join "`n"
     $sha = [Security.Cryptography.SHA256]::Create()
     try {
         $bytes = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($canonical))
@@ -247,7 +247,7 @@ function Get-OpucNativeFlagFingerprint {
     return (($bytes | ForEach-Object { $_.ToString('x2') }) -join '')
 }
 
-function Get-OpucDawnRuntimeSha256([string]$DependenciesDirectory) {
+function Get-OpuaDawnRuntimeSha256([string]$DependenciesDirectory) {
     <#
     SHA-256 of the pinned Dawn runtime the prebuilt aurora must match. The precompiled aurora
     archives are compiled and linked against the pinned dawn_prebuilt tree's headers/import
@@ -259,14 +259,14 @@ function Get-OpucDawnRuntimeSha256([string]$DependenciesDirectory) {
     if ([string]::IsNullOrWhiteSpace($DependenciesDirectory)) { return '' }
     $runtime = Join-Path $DependenciesDirectory 'dawn_prebuilt\bin\webgpu_dawn.dll'
     if (-not (Test-Path -LiteralPath $runtime -PathType Leaf)) { return '' }
-    return Get-OpucFileSha256 $runtime
+    return Get-OpuaFileSha256 $runtime
 }
 
-function ConvertTo-OpucHex([byte[]]$Bytes) {
+function ConvertTo-OpuaHex([byte[]]$Bytes) {
     return [BitConverter]::ToString($Bytes).Replace('-', '').ToLowerInvariant()
 }
 
-function Get-OpucSourceTreeFingerprint([string]$Directory, [string[]]$ExcludedTopDirectories = @()) {
+function Get-OpuaSourceTreeFingerprint([string]$Directory, [string[]]$ExcludedTopDirectories = @()) {
     <#
     SHA-256 over "relative-path content-sha256" lines of a source tree. It must come out the same
     under powershell.exe 5.1 and pwsh 7 and for any checkout's line endings, because the package is
@@ -301,22 +301,22 @@ function Get-OpucSourceTreeFingerprint([string]$Directory, [string[]]$ExcludedTo
             if ($text.IndexOf([char]0) -lt 0 -and $text.Contains("`r`n")) {
                 $bytes = $latin1.GetBytes($text.Replace("`r`n", "`n"))
             }
-            [void]$builder.Append($relative).Append(' ').Append((ConvertTo-OpucHex $sha.ComputeHash($bytes))).Append("`n")
+            [void]$builder.Append($relative).Append(' ').Append((ConvertTo-OpuaHex $sha.ComputeHash($bytes))).Append("`n")
         }
-        return ConvertTo-OpucHex $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($builder.ToString()))
+        return ConvertTo-OpuaHex $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($builder.ToString()))
     } finally { $sha.Dispose() }
 }
 
-function Get-OpucThirdPartySourceFingerprint([string]$ThirdPartyDirectory) {
+function Get-OpuaThirdPartySourceFingerprint([string]$ThirdPartyDirectory) {
     <#
     runtime/third_party (libco, pugixml, toml11), the vendored sources the precompiled runtime
     archive was compiled against. First-party TUs compile against the same headers locally, so a
     workspace whose vendored tree moved on must not consume archives harvested from an older one.
     #>
-    return Get-OpucSourceTreeFingerprint $ThirdPartyDirectory
+    return Get-OpuaSourceTreeFingerprint $ThirdPartyDirectory
 }
 
-function Get-OpucAuroraSourceFingerprint([string]$AuroraDirectory) {
+function Get-OpuaAuroraSourceFingerprint([string]$AuroraDirectory) {
     <#
     The aurora sources the precompiled archives were harvested from. The compiler, flag, and Dawn
     digests only prove the package agrees with its target environment; none notice aurora itself
@@ -324,10 +324,10 @@ function Get-OpucAuroraSourceFingerprint([string]$AuroraDirectory) {
     aurora change links old code against new call sites. extern/ is excluded because the payload
     ships those trees separately.
     #>
-    return Get-OpucSourceTreeFingerprint $AuroraDirectory @('extern', 'build')
+    return Get-OpuaSourceTreeFingerprint $AuroraDirectory @('extern', 'build')
 }
 
-function Resolve-OpucNativePrebuiltDirectory([string]$DependenciesDirectory, [string]$ToolchainBin,
+function Resolve-OpuaNativePrebuiltDirectory([string]$DependenciesDirectory, [string]$ToolchainBin,
     [string]$AuroraDirectory, [string]$ThirdPartyDirectory) {
     <#
     The shipped precompiled aurora/third-party package, verified against its recorded provenance
@@ -338,52 +338,52 @@ function Resolve-OpucNativePrebuiltDirectory([string]$DependenciesDirectory, [st
     $package = Join-Path $DependenciesDirectory 'native_prebuilt'
     $provenancePath = Join-Path $package 'provenance.json'
     if (-not (Test-Path -LiteralPath $provenancePath -PathType Leaf)) {
-        Write-Host 'OPUCBUILD: No precompiled aurora package was shipped; building it from source'
+        Write-Host 'OPUABUILD: No precompiled aurora package was shipped; building it from source'
         return ''
     }
     try {
         $provenance = Get-Content -LiteralPath $provenancePath -Raw | ConvertFrom-Json
-        if ($provenance.CompilerSha256 -ne (Get-OpucFileSha256 (Join-Path $ToolchainBin 'clang-22.exe'))) {
-            Write-Host 'OPUCBUILD: The precompiled aurora package was built by a different compiler; building it from source'
+        if ($provenance.CompilerSha256 -ne (Get-OpuaFileSha256 (Join-Path $ToolchainBin 'clang-22.exe'))) {
+            Write-Host 'OPUABUILD: The precompiled aurora package was built by a different compiler; building it from source'
             return ''
         }
-        if ($provenance.FlagFingerprint -ne (Get-OpucNativeFlagFingerprint)) {
-            Write-Host 'OPUCBUILD: The precompiled aurora package was built with different flags; building it from source'
+        if ($provenance.FlagFingerprint -ne (Get-OpuaNativeFlagFingerprint)) {
+            Write-Host 'OPUABUILD: The precompiled aurora package was built with different flags; building it from source'
             return ''
         }
         # The archives embed Dawn's headers and link its import library; a different Dawn is an
         # ABI mismatch that only shows up as a crash inside the GPU backend.
         $recordedDawn = $provenance.PSObject.Properties['DawnRuntimeSha256']
         if ($null -eq $recordedDawn -or
-            $recordedDawn.Value -ne (Get-OpucDawnRuntimeSha256 $DependenciesDirectory)) {
-            Write-Host 'OPUCBUILD: The precompiled aurora package was built against a different Dawn; building it from source'
+            $recordedDawn.Value -ne (Get-OpuaDawnRuntimeSha256 $DependenciesDirectory)) {
+            Write-Host 'OPUABUILD: The precompiled aurora package was built against a different Dawn; building it from source'
             return ''
         }
         $recordedAurora = $provenance.PSObject.Properties['AuroraSourceFingerprint']
         if ($null -eq $recordedAurora -or
-            $recordedAurora.Value -ne (Get-OpucAuroraSourceFingerprint $AuroraDirectory)) {
-            Write-Host 'OPUCBUILD: The precompiled aurora package was built from different aurora sources; building it from source'
+            $recordedAurora.Value -ne (Get-OpuaAuroraSourceFingerprint $AuroraDirectory)) {
+            Write-Host 'OPUABUILD: The precompiled aurora package was built from different aurora sources; building it from source'
             return ''
         }
         $recordedThirdParty = $provenance.PSObject.Properties['ThirdPartySourceFingerprint']
         if ($null -eq $recordedThirdParty -or
-            $recordedThirdParty.Value -ne (Get-OpucThirdPartySourceFingerprint $ThirdPartyDirectory)) {
-            Write-Host 'OPUCBUILD: The precompiled aurora package was built from different vendored third-party sources; building it from source'
+            $recordedThirdParty.Value -ne (Get-OpuaThirdPartySourceFingerprint $ThirdPartyDirectory)) {
+            Write-Host 'OPUABUILD: The precompiled aurora package was built from different vendored third-party sources; building it from source'
             return ''
         }
     } catch {
-        Write-Host "OPUCBUILD: The precompiled aurora package could not be validated ($($_.Exception.Message)); building it from source"
+        Write-Host "OPUABUILD: The precompiled aurora package could not be validated ($($_.Exception.Message)); building it from source"
         return ''
     }
-    Write-Host 'OPUCBUILD: Using the precompiled aurora and third-party libraries'
+    Write-Host 'OPUABUILD: Using the precompiled aurora and third-party libraries'
     return $package
 }
 
-function ConvertTo-OpucCMakePath([string]$Path) {
+function ConvertTo-OpuaCMakePath([string]$Path) {
     return [IO.Path]::GetFullPath($Path).Replace('\', '/')
 }
 
-function Get-OpucNativeConfigureArguments {
+function Get-OpuaNativeConfigureArguments {
     <# The complete `cmake` configure argument list for a local runtime build. #>
     [CmdletBinding()]
     param(
@@ -403,16 +403,16 @@ function Get-OpucNativeConfigureArguments {
     )
 
     $arguments = @(
-        '-S', (ConvertTo-OpucCMakePath $SourceDirectory),
-        '-B', (ConvertTo-OpucCMakePath $BuildDirectory),
+        '-S', (ConvertTo-OpuaCMakePath $SourceDirectory),
+        '-B', (ConvertTo-OpuaCMakePath $BuildDirectory),
         '-G', 'Ninja',
-        "-DCMAKE_MAKE_PROGRAM=$(ConvertTo-OpucCMakePath $Ninja)",
-        "-DCMAKE_C_COMPILER=$(ConvertTo-OpucCMakePath $CCompiler)",
-        "-DCMAKE_CXX_COMPILER=$(ConvertTo-OpucCMakePath $CxxCompiler)",
-        "-DCMAKE_RC_COMPILER=$(ConvertTo-OpucCMakePath $ResourceCompiler)",
-        "-DMKW_AURORA_DIR=$(ConvertTo-OpucCMakePath $AuroraDirectory)"
+        "-DCMAKE_MAKE_PROGRAM=$(ConvertTo-OpuaCMakePath $Ninja)",
+        "-DCMAKE_C_COMPILER=$(ConvertTo-OpuaCMakePath $CCompiler)",
+        "-DCMAKE_CXX_COMPILER=$(ConvertTo-OpuaCMakePath $CxxCompiler)",
+        "-DCMAKE_RC_COMPILER=$(ConvertTo-OpuaCMakePath $ResourceCompiler)",
+        "-DMKW_AURORA_DIR=$(ConvertTo-OpuaCMakePath $AuroraDirectory)"
     )
-    $arguments += Get-OpucNativeFixedConfigureFlags
+    $arguments += Get-OpuaNativeFixedConfigureFlags
 
     if (-not [string]::IsNullOrWhiteSpace($DependenciesDirectory) -and
         (Test-Path -LiteralPath $DependenciesDirectory -PathType Container)) {
@@ -422,13 +422,13 @@ function Get-OpucNativeConfigureArguments {
             # FetchContent uppercases the declared name but preserves punctuation
             # (for example abseil-cpp -> FETCHCONTENT_SOURCE_DIR_ABSEIL-CPP).
             $name = $directory.Name.ToUpperInvariant()
-            $arguments += "-DFETCHCONTENT_SOURCE_DIR_$name=$(ConvertTo-OpucCMakePath $directory.FullName)"
+            $arguments += "-DFETCHCONTENT_SOURCE_DIR_$name=$(ConvertTo-OpuaCMakePath $directory.FullName)"
         }
     }
 
     # Always set, so a reused CMake cache can never keep a package this run rejected.
     $arguments += if ([string]::IsNullOrWhiteSpace($NativePrebuiltDirectory)) { '-DMKW_NATIVE_PREBUILT_DIR=' }
-        else { "-DMKW_NATIVE_PREBUILT_DIR=$(ConvertTo-OpucCMakePath $NativePrebuiltDirectory)" }
+        else { "-DMKW_NATIVE_PREBUILT_DIR=$(ConvertTo-OpuaCMakePath $NativePrebuiltDirectory)" }
 
     $arguments += $AdditionalArguments
     return $arguments

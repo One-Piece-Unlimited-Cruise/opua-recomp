@@ -7,15 +7,15 @@
 # x86_64 builtins. Everything else is dropped: the other targets' sysroots and wrappers, Linux and
 # sanitizer/fuzzer/profile runtimes, editor and analysis tools, Python, debuggers, and CMake's GUI,
 # test and packaging tools and documentation, clang's builtin headers for other targets, and the
-# dependency trees' tests, docs and examples. Remove-OpucDebugSections strips DWARF from the MinGW
-# runtime libraries, Remove-OpucDependencySources leaves only headers and licenses in the dependency
-# trees, and Remove-OpucUntracedToolkitFiles cuts the MinGW headers and libraries to a traced build.
+# dependency trees' tests, docs and examples. Remove-OpuaDebugSections strips DWARF from the MinGW
+# runtime libraries, Remove-OpuaDependencySources leaves only headers and licenses in the dependency
+# trees, and Remove-OpuaUntracedToolkitFiles cuts the MinGW headers and libraries to a traced build.
 
-function Remove-OpucPathIfPresent([string]$Path) {
+function Remove-OpuaPathIfPresent([string]$Path) {
     if (Test-Path -LiteralPath $Path) { Remove-Item -LiteralPath $Path -Recurse -Force }
 }
 
-function Remove-OpucUnusedToolkitFiles([string]$Toolkit) {
+function Remove-OpuaUnusedToolkitFiles([string]$Toolkit) {
     $llvm = Join-Path $Toolkit 'llvm-mingw'
     $llvmBin = Join-Path $llvm 'bin'
     $resourceDirectories = @(Get-ChildItem -LiteralPath (Join-Path $llvm 'lib\clang') -Directory)
@@ -29,8 +29,8 @@ function Remove-OpucUnusedToolkitFiles([string]$Toolkit) {
         'i686-w64-mingw32', 'armv7-w64-mingw32', 'aarch64-w64-mingw32', 'arm64ec-w64-mingw32',
         'lib\libscanbuild', 'lib\libear',
         'x86_64-w64-mingw32\bin\libclang_rt.asan_dynamic-x86_64.dll', 'x86_64-w64-mingw32\bin\libomp.dll'
-    )) { Remove-OpucPathIfPresent (Join-Path $llvm $relative) }
-    Remove-OpucPathIfPresent (Join-Path $compilerRt 'linux')
+    )) { Remove-OpuaPathIfPresent (Join-Path $llvm $relative) }
+    Remove-OpuaPathIfPresent (Join-Path $compilerRt 'linux')
     # A MinGW link that is not sanitized or instrumented pulls in the builtins archive only.
     Get-ChildItem -LiteralPath (Join-Path $compilerRt 'windows') -File |
         Where-Object { $_.Name -ne 'libclang_rt.builtins-x86_64.a' } |
@@ -48,7 +48,7 @@ function Remove-OpucUnusedToolkitFiles([string]$Toolkit) {
     } | Remove-Item -Force
 
     foreach ($relative in @('bin\cmake-gui.exe', 'bin\ctest.exe', 'bin\cpack.exe', 'bin\cmcldeps.exe', 'doc', 'man')) {
-        Remove-OpucPathIfPresent (Join-Path (Join-Path $Toolkit 'CMake') $relative)
+        Remove-OpuaPathIfPresent (Join-Path (Join-Path $Toolkit 'CMake') $relative)
     }
 
     # Clang's builtin headers for other targets and languages. The build compiles C and C++ for
@@ -58,7 +58,7 @@ function Remove-OpucUnusedToolkitFiles([string]$Toolkit) {
     $builtinHeaders = Join-Path $resourceDirectories[0].FullName 'include'
     foreach ($directory in @('sanitizer', 'xray', 'fuzzer', 'profile', 'orc', 'ppc_wrappers', 'cuda_wrappers',
         'openmp_wrappers', 'llvm_libc_wrappers', 'llvm_offload_wrappers', 'zos_wrappers')) {
-        Remove-OpucPathIfPresent (Join-Path $builtinHeaders $directory)
+        Remove-OpuaPathIfPresent (Join-Path $builtinHeaders $directory)
     }
     Get-ChildItem -LiteralPath $builtinHeaders -File | Where-Object {
         $_.Name -match '^(arm|riscv|hexagon|hvx_hexagon|sifive|andes|velintrin|lasx|lsx|larch|wasm|nvptx|amdgpu|s390|htm|opencl-c)' -or
@@ -67,7 +67,7 @@ function Remove-OpucUnusedToolkitFiles([string]$Toolkit) {
     } | Remove-Item -Force
 }
 
-function Remove-OpucDebugSections([string]$Toolkit) {
+function Remove-OpuaDebugSections([string]$Toolkit) {
     <#
     Drops DWARF debug sections from the MinGW runtime libraries and DLLs the toolkit links into every
     game build (libmingwex.a, the CRT archives, the target libc++.dll and friends); nothing in a release build
@@ -104,7 +104,7 @@ function Remove-OpucDebugSections([string]$Toolkit) {
     Write-Host "Stripped debug sections from $stripped toolkit libraries ($kept import libraries keep theirs)."
 }
 
-function Remove-OpucUnusedDependencyFiles([string]$Dependencies) {
+function Remove-OpuaUnusedDependencyFiles([string]$Dependencies) {
     # SDL's test programs and examples (SDL_TESTS / SDL_EXAMPLES are off when aurora builds SDL as a
     # subproject), Tracy's profiler GUI and stand-alone tools (aurora builds only TracyClient from
     # public/), and FreeType's documentation. None of them is read by any configure or build.
@@ -127,10 +127,10 @@ function Remove-OpucUnusedDependencyFiles([string]$Dependencies) {
         'fmt\test', 'fmt\doc',
         'imgui\examples', 'imgui\docs',
         'libusb\examples', 'libusb\tests', 'libusb\doc', 'libusb\android\examples'
-    )) { Remove-OpucPathIfPresent (Join-Path $Dependencies $relative) }
+    )) { Remove-OpuaPathIfPresent (Join-Path $Dependencies $relative) }
 }
 
-function Remove-OpucUntracedToolkitFiles([string]$Toolkit, [string[]]$TraceFiles) {
+function Remove-OpuaUntracedToolkitFiles([string]$Toolkit, [string[]]$TraceFiles) {
     <#
     Cuts the MinGW-w64 headers (llvm-mingw\include, apart from libc++'s include\c++) and the target
     libraries (llvm-mingw\x86_64-w64-mingw32\lib) down to the files a game build reads. The read set
@@ -169,7 +169,7 @@ function Remove-OpucUntracedToolkitFiles([string]$Toolkit, [string[]]$TraceFiles
     Write-Host ("Left out {0} MinGW headers and libraries no game build reads ({1:N1} MiB)." -f $removed, ($removedBytes / 1MB))
 }
 
-function Assert-OpucSameBuildConfiguration([string]$TraceStage, [string]$GateStage) {
+function Assert-OpuaSameBuildConfiguration([string]$TraceStage, [string]$GateStage) {
     <#
     A linked product does not prove the cut-down toolkit configures the same way: a header or library
     that a configure check only probes for (check_include_file, find_library, __has_include) could be
@@ -210,9 +210,9 @@ function Assert-OpucSameBuildConfiguration([string]$TraceStage, [string]$GateSta
 
 # The marker LocalBuild.ps1 looks for: with it, a rejected precompiled package is a damaged
 # installation to repair, not a reason to try a from-source aurora build these trees cannot feed.
-$OpucSourcesOmittedMarker = 'SOURCES-OMITTED.txt'
+$OpuaSourcesOmittedMarker = 'SOURCES-OMITTED.txt'
 
-function Remove-OpucDependencySources([string]$Dependencies) {
+function Remove-OpuaDependencySources([string]$Dependencies) {
     <#
     Every installation links the precompiled aurora/third-party package (native_prebuilt; the release
     gate in Build-Installer.ps1 refuses a package an installation would reject), so the user's build
@@ -252,7 +252,7 @@ function Remove-OpucDependencySources([string]$Dependencies) {
 The sources of this library are not shipped. The game build links the precompiled package in
 ..\native_prebuilt (built from these pinned sources by the release); only the headers the build
 compiles against and the library's license files remain here.
-"@ | Set-Content -LiteralPath (Join-Path $tree.FullName $OpucSourcesOmittedMarker) -Encoding UTF8
+"@ | Set-Content -LiteralPath (Join-Path $tree.FullName $OpuaSourcesOmittedMarker) -Encoding UTF8
     }
     Write-Host ("Dependency sources left out: {0:N1} MiB (headers kept under {1})." -f ($removedBytes / 1MB),
         (($includeRoots | ForEach-Object { $_.Substring($Dependencies.Length).Trim('\') }) -join ', '))

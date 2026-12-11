@@ -8,7 +8,7 @@ namespace OpuaRecomp.Setup.Windows;
 /// <summary>
 /// The installation payload appended to the setup executable (Build-Installer.ps1, PayloadPacker):
 /// <code>
-/// [setup host][OPUCPKG2 part index][part 0 .xz]...[part n .xz]["OPUCPAY2"][int64 offset][int64 length]
+/// [setup host][OPUAPKG2 part index][part 0 .xz]...[part n .xz]["OPUAPAY2"][int64 offset][int64 length]
 /// </code>
 /// Each part is one xz stream (x86 BCJ + LZMA2, CRC64) of a pax tar. Parts are split by what the setup unpacks
 /// separately (the small head with the manifest, licenses and disc tool; the toolkit; the build workspace), so
@@ -18,8 +18,8 @@ namespace OpuaRecomp.Setup.Windows;
 /// </summary>
 internal sealed class PayloadArchive : IDisposable
 {
-    internal static readonly byte[] FooterMagic = Encoding.ASCII.GetBytes("OPUCPAY2");
-    internal static readonly byte[] IndexMagic = Encoding.ASCII.GetBytes("OPUCPKG2");
+    internal static readonly byte[] FooterMagic = Encoding.ASCII.GetBytes("OPUAPAY2");
+    internal static readonly byte[] IndexMagic = Encoding.ASCII.GetBytes("OPUAPKG2");
     private static readonly DateTime NormalizedPayloadTimestampUtc =
         new(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
     internal const int FooterSize = 24;

@@ -52,7 +52,7 @@ extern const uint32_t kGuestMapSymbolCount = 0;
 extern const uint32_t kGuestMapSymbolAddresses[] = {0};
 extern const char* const kGuestMapSymbolNames[] = {""};
 void InitializeDataSections() {
-    // OPUC .ctors (0x804FFC00, 0x180 bytes): if the runtime ever walked them again, these entries would be called.
+    // OPUA .ctors (0x804FFC00, 0x180 bytes): if the runtime ever walked them again, these entries would be called.
     for (uint32_t i = 0; i < 6; ++i) g_words[0x804FFC00u + 4 * i] = kCtorBase + 4 * i;
 }
 }
@@ -96,7 +96,7 @@ int main() {
         CpuContext caller{};
         g_currentCpuContext = &caller;
         SystemBridge::Initialize();
-        // OPUC: __start -> __init_user -> __init_cpp constructs the DOL statics itself, so the runtime must
+        // OPUA: __start -> __init_user -> __init_cpp constructs the DOL statics itself, so the runtime must
         // not run any constructor a second time.
         Require(g_calls.empty(), "the runtime ran DOL static constructors that the game runs itself");
         Require(!g_invalidContext, "constructor context or recovery target was not prepared");

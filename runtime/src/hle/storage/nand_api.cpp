@@ -85,7 +85,7 @@ extern "C" int32_t NANDInit_HLE(void) {
     // OPUA s_homeDir 0x8042D120 (MKWii 0x80346D20, from ESP_GetDataDir output)
     WriteGuestNandPath(MKW_GADDR(8042D120 /*mkw:80346D20*/), CurrentNandDataDir());
     // OPUA NANDInit (8030e704) also copies the home dir into s_currentDir 0x803AA1E0 (at 8030e848; UC2 802c9320 / 0x805C4A60).
-    WriteGuestNandPath(kOpucNandCurrentDirAddress, CurrentNandDataDir());
+    WriteGuestNandPath(kOpuaNandCurrentDirAddress, CurrentNandDataDir());
 
     // Mark NAND as initialized (OPUA library state 0x8044B250 = 2; MKWii 0x80386848)
     Memory::Write32(MKW_GADDR(8044B250 /*mkw:80386848*/), 2);
@@ -122,7 +122,7 @@ extern "C" int32_t NANDCheck_HLE(uint32_t blockSize, uint32_t blockCount, uint32
     }
     return result;
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE, 801A3CEC, NANDCheck_HLE, int32_t, (uint32_t blockSize, uint32_t blockCount, uint32_t outResults), (blockSize, blockCount, outResults));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE, 801A3CEC, NANDCheck_HLE, int32_t, (uint32_t blockSize, uint32_t blockCount, uint32_t outResults), (blockSize, blockCount, outResults));
 
 extern "C" int32_t NANDOpen_HLE(uint32_t pathPtr, uint32_t fileInfoPtr, uint32_t mode) {
     const char* path = pathPtr ? (const char*)Memory::GetPointer(pathPtr) : nullptr;
@@ -347,7 +347,7 @@ extern "C" int32_t NANDCreate_HLE(uint32_t pathPtr, uint32_t perm, uint32_t attr
     
     return NAND_RESULT_OK;
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE, 801A064C, NANDCreate_HLE, int32_t, (uint32_t pathPtr, uint32_t perm, uint32_t attr), (pathPtr, perm, attr));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE, 801A064C, NANDCreate_HLE, int32_t, (uint32_t pathPtr, uint32_t perm, uint32_t attr), (pathPtr, perm, attr));
 
 extern "C" int32_t NANDDelete_HLE(uint32_t pathPtr) {
     const char* path = pathPtr ? (const char*)Memory::GetPointer(pathPtr) : nullptr;
@@ -393,7 +393,7 @@ extern "C" int32_t NANDCreateDir_HLE(uint32_t pathPtr, uint32_t perm, uint32_t a
     
     return NAND_RESULT_UNKNOWN;
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE, 801A0DF0, NANDCreateDir_HLE, int32_t, (uint32_t pathPtr, uint32_t perm, uint32_t attr), (pathPtr, perm, attr));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE, 801A0DF0, NANDCreateDir_HLE, int32_t, (uint32_t pathPtr, uint32_t perm, uint32_t attr), (pathPtr, perm, attr));
 
 extern "C" int32_t NANDMove_HLE(uint32_t srcPathPtr, uint32_t dstPathPtr) {
     // A cross-mount move is implemented as several host operations. Keep two
@@ -545,7 +545,7 @@ extern "C" int32_t NANDMove_HLE(uint32_t srcPathPtr, uint32_t dstPathPtr) {
     LogNandError("NANDMove", "FAILED error=%d message='%s'", ec.value(), ec.message().c_str());
     return NAND_RESULT_UNKNOWN;
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE, 801A10F8, NANDMove_HLE, int32_t, (uint32_t srcPathPtr, uint32_t dstPathPtr), (srcPathPtr, dstPathPtr));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE, 801A10F8, NANDMove_HLE, int32_t, (uint32_t srcPathPtr, uint32_t dstPathPtr), (srcPathPtr, dstPathPtr));
 
 extern "C" int32_t NANDGetStatus_HLE(uint32_t pathPtr, uint32_t outStatusPtr) {
     const char* path = pathPtr ? (const char*)Memory::GetPointer(pathPtr) : nullptr;
@@ -566,7 +566,7 @@ extern "C" int32_t NANDGetStatus_HLE(uint32_t pathPtr, uint32_t outStatusPtr) {
     
     return NAND_RESULT_OK;
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE, 8019C380, NANDGetStatus_HLE, int32_t, (uint32_t pathPtr, uint32_t outStatusPtr), (pathPtr, outStatusPtr));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE, 8019C380, NANDGetStatus_HLE, int32_t, (uint32_t pathPtr, uint32_t outStatusPtr), (pathPtr, outStatusPtr));
 
 extern "C" int32_t NANDGetType_HLE(uint32_t pathPtr, uint32_t outTypePtr) {
     const char* path = pathPtr ? (const char*)Memory::GetPointer(pathPtr) : nullptr;
@@ -585,7 +585,7 @@ extern "C" int32_t NANDGetType_HLE(uint32_t pathPtr, uint32_t outTypePtr) {
     Memory::Write8(outTypePtr, type);
     return NAND_RESULT_OK;
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE, 801A398C, NANDGetType_HLE, int32_t, (uint32_t pathPtr, uint32_t outTypePtr), (pathPtr, outTypePtr));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE, 801A398C, NANDGetType_HLE, int32_t, (uint32_t pathPtr, uint32_t outTypePtr), (pathPtr, outTypePtr));
 
 // ============================================================================
 // contentFastOpenNAND/contentReadNAND/contentCloseNAND: NAND-installed content (WADs) never
@@ -595,9 +595,9 @@ OPUC_UNBOUND(PPC_NATIVE_OVERRIDE, 801A398C, NANDGetType_HLE, int32_t, (uint32_t 
 extern "C" int32_t contentFastOpenNAND_HLE(uint32_t contentId, uint32_t outHandlePtr) {
     return ISFS_ENOENT;
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE, 8015D898, contentFastOpenNAND_HLE, int32_t, (uint32_t contentId, uint32_t outHandlePtr), (contentId, outHandlePtr));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE, 8015D898, contentFastOpenNAND_HLE, int32_t, (uint32_t contentId, uint32_t outHandlePtr), (contentId, outHandlePtr));
 
 extern "C" int32_t contentReadNAND_HLE(uint32_t handlePtr, uint32_t buffer, uint32_t length, uint32_t outReadPtr) {
     return ISFS_EINVAL;
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE, 8015D910, contentReadNAND_HLE, int32_t, (uint32_t handlePtr, uint32_t buffer, uint32_t length, uint32_t outReadPtr), (handlePtr, buffer, length, outReadPtr));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE, 8015D910, contentReadNAND_HLE, int32_t, (uint32_t handlePtr, uint32_t buffer, uint32_t length, uint32_t outReadPtr), (handlePtr, buffer, length, outReadPtr));

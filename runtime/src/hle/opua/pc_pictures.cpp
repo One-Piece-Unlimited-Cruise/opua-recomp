@@ -1,6 +1,6 @@
 // PC button art for the keyboard / mouse scheme (not in the game; [game] pc_button_art, on by default). Every picture
 // of One Piece Unlimited Adventure (RIPEAF) that shows a Wii Remote / Nunchuk button is drawn again with the key or
-// mouse button that wiimote_opuc.cpp sends for that button (vault entities/button-art lists them). tools/pcart_gen ran
+// mouse button that wiimote_opua.cpp sends for that button (vault entities/button-art lists them). tools/pcart_gen ran
 // the recipes on the disc pictures and recorded, per picture, the drawing operations that use the game picture
 // (copies, stretches, mirrors, clears: geometry only) and a layer with only the key glyphs (pc_art.inc). Here the
 // operations are replayed on the user's own disc picture and the glyph layer is laid over it, so no game pixels are
@@ -33,7 +33,7 @@
 #include "memory.h"
 #include "runtime_config.h"
 #include "runtime_log.h"
-#include "hle/opuc/opua_hle_switch.h"
+#include "hle/opua/opua_hle_switch.h"
 
 #include <algorithm>
 #include <cmath>
@@ -50,7 +50,7 @@ namespace {
 
 #include "pc_art.inc"
 
-using OpucGuest::Call;
+using OpuaGuest::Call;
 
 constexpr uint32_t kLoadAltx = 0x80269D5C;
 constexpr uint32_t kLoadById = 0x80268918;
@@ -227,12 +227,12 @@ bool DecodeImage(const CpuContext& c, uint32_t img, Image& out, uint32_t& fourCc
     case kFourCcGci8: colour = 1; break;
     default: return false;
     }
-    const size_t l0 = OpucGx::ByteSize(colour, w, h), l1 = alpha >= 0 ? OpucGx::ByteSize(alpha, w, h) : 0;
+    const size_t l0 = OpuaGx::ByteSize(colour, w, h), l1 = alpha >= 0 ? OpuaGx::ByteSize(alpha, w, h) : 0;
     std::vector<uint8_t> bytes(l0 + l1);
     for (size_t i = 0; i < bytes.size(); ++i) bytes[i] = Memory::Read8(px + static_cast<uint32_t>(i));
-    std::vector<uint8_t> col = OpucGx::Decode(colour, w, h, bytes.data());
+    std::vector<uint8_t> col = OpuaGx::Decode(colour, w, h, bytes.data());
     if (alpha >= 0) {
-        const std::vector<uint8_t> al = OpucGx::Decode(alpha, w, h, bytes.data() + l0);
+        const std::vector<uint8_t> al = OpuaGx::Decode(alpha, w, h, bytes.data() + l0);
         for (size_t i = 0; i < static_cast<size_t>(w) * h; ++i) col[i * 4 + 3] = al[i * 4 + 1];
     }
     out.w = w; out.h = h; out.rgba = std::move(col);
@@ -241,7 +241,7 @@ bool DecodeImage(const CpuContext& c, uint32_t img, Image& out, uint32_t& fourCc
 
 // Straight RGBA as GX RGB5A3 (4 x 4 tiles, big-endian; opaque texels RGB555, others ARGB3444).
 std::vector<uint8_t> EncodeRgb5a3(int w, int h, const uint8_t* rgba) {
-    std::vector<uint8_t> out(OpucGx::ByteSize(5, w, h), 0);
+    std::vector<uint8_t> out(OpuaGx::ByteSize(5, w, h), 0);
     uint8_t* d = out.data();
     for (int ty = 0; ty < h; ty += 4) for (int tx = 0; tx < w; tx += 4)
         for (int i = 0; i < 16; ++i, d += 2) {
@@ -266,9 +266,9 @@ uint32_t MakeImage(const CpuContext& c, uint32_t fourCc, const Image& pic) {
         if (GuestPtr(img)) Call(c, VFunc(img, 0x10), {img});
         return 0;
     }
-    const std::vector<uint8_t> tex = fourCc == kFourCcGc32 ? OpucGx::EncodeRgba8(pic.w, pic.h, pic.rgba.data())
+    const std::vector<uint8_t> tex = fourCc == kFourCcGc32 ? OpuaGx::EncodeRgba8(pic.w, pic.h, pic.rgba.data())
                                                            : EncodeRgb5a3(pic.w, pic.h, pic.rgba.data());
-    if (tex.size() != OpucGx::ByteSize(fourCc == kFourCcGc32 ? 6 : 5, pw, ph)) { Call(c, VFunc(img, 0x10), {img}); return 0; }
+    if (tex.size() != OpuaGx::ByteSize(fourCc == kFourCcGc32 ? 6 : 5, pw, ph)) { Call(c, VFunc(img, 0x10), {img}); return 0; }
     for (size_t i = 0; i < tex.size(); ++i) Memory::Write8(px + static_cast<uint32_t>(i), tex[i]);
     Memory::Write16(img + 8, static_cast<uint16_t>(pic.w));
     Memory::Write16(img + 0xA, static_cast<uint16_t>(pic.h));
@@ -280,7 +280,7 @@ bool SetTextureImage(const CpuContext& c, uint32_t tex, uint32_t fourCc, const I
     const uint32_t img = MakeImage(c, fourCc, pic);
     if (!img) return false;
     if (Memory::Read32(img + 0xC) & 31)
-        RT_LOG(RT_TAG_HLE) << "[opuc] pc art: image pixels 0x" << std::hex << Memory::Read32(img + 0xC) << std::dec
+        RT_LOG(RT_TAG_HLE) << "[opua] pc art: image pixels 0x" << std::hex << Memory::Read32(img + 0xC) << std::dec
                            << " not 32-byte aligned (SetupTexObj copies them)" << std::endl;
     Memory::Write8(tex + 0x3A, 1);  // one layer: SetupTexObj only ever sets 2, for the two-layer formats
     Call(c, VFunc(tex, 0x2C), {tex, img});
@@ -330,7 +330,7 @@ void PatchAtlas(const CpuContext& c, uint32_t root) {
     static const bool trace = std::getenv("OPUA_TRACE_PC_ART") != nullptr;
     if (trace) {
         const uint32_t first = Memory::Read32(root + 0x24);
-        RT_LOG(RT_TAG_HLE) << "[opuc] pc art: LoadAltx root 0x" << std::hex << root << " key 0x" << Memory::Read32(root + 8)
+        RT_LOG(RT_TAG_HLE) << "[opua] pc art: LoadAltx root 0x" << std::hex << root << " key 0x" << Memory::Read32(root + 8)
                            << " first child 0x" << first << " key 0x" << (GuestPtr(first) ? Memory::Read32(first + 8) : 0) << std::dec
                            << " children " << guard << " matched " << frames.size() << std::endl;
     }
@@ -339,7 +339,7 @@ void PatchAtlas(const CpuContext& c, uint32_t root) {
     Image sheet;
     uint32_t fourCc = 0;
     if (!DecodeImage(c, img, sheet, fourCc)) {
-        RT_LOG(RT_TAG_HLE) << "[opuc] pc art: atlas 0x" << std::hex << Memory::Read32(frames[0].child + 8) << " sheet image 0x" << img
+        RT_LOG(RT_TAG_HLE) << "[opua] pc art: atlas 0x" << std::hex << Memory::Read32(frames[0].child + 8) << " sheet image 0x" << img
                            << " FourCC 0x" << fourCc << std::dec << " not decoded, kept" << std::endl;
         return;
     }
@@ -348,7 +348,7 @@ void PatchAtlas(const CpuContext& c, uint32_t root) {
     std::vector<Placed> placed;
     for (const Frame& f : frames) {
         if (f.r.w != f.art->srcW || f.r.h != f.art->srcH) {
-            RT_LOG(RT_TAG_HLE) << "[opuc] pc art: 0x" << std::hex << f.art->id << std::dec << " (" << f.art->note << ") frame "
+            RT_LOG(RT_TAG_HLE) << "[opua] pc art: 0x" << std::hex << f.art->id << std::dec << " (" << f.art->note << ") frame "
                                << f.r.w << "x" << f.r.h << " differs from " << f.art->srcW << "x" << f.art->srcH << ", kept" << std::endl;
             continue;
         }
@@ -362,7 +362,7 @@ void PatchAtlas(const CpuContext& c, uint32_t root) {
             crops.push_back(Crop(orig, it->second.x, it->second.y, it->second.w, it->second.h));
         }
         if (!ok) {
-            RT_LOG(RT_TAG_HLE) << "[opuc] pc art: 0x" << std::hex << f.art->id << std::dec << " (" << f.art->note << ") a source picture is not in this atlas, kept" << std::endl;
+            RT_LOG(RT_TAG_HLE) << "[opua] pc art: 0x" << std::hex << f.art->id << std::dec << " (" << f.art->note << ") a source picture is not in this atlas, kept" << std::endl;
             continue;
         }
         std::vector<const Image*> srcs;
@@ -408,7 +408,7 @@ void PatchAtlas(const CpuContext& c, uint32_t root) {
         p.r = r;
     }
     const int newH = orig.h + (shelfH ? 1 + grow + shelfH : 0);
-    if (newH > 1024) { RT_LOG(RT_TAG_HLE) << "[opuc] pc art: atlas too tall (" << newH << "), kept" << std::endl; return; }
+    if (newH > 1024) { RT_LOG(RT_TAG_HLE) << "[opua] pc art: atlas too tall (" << newH << "), kept" << std::endl; return; }
     if (newH != sheet.h) {
         Image t = Image::Make(sheet.w, newH);
         std::memcpy(t.rgba.data(), sheet.rgba.data(), sheet.rgba.size());
@@ -419,7 +419,7 @@ void PatchAtlas(const CpuContext& c, uint32_t root) {
         for (int y = 0; y < p.pic.h; ++y) for (int x = 0; x < p.pic.w; ++x) std::memcpy(sheet.At(p.r.x + x, p.r.y + y), p.pic.At(x, y), 4);
     }
     if (!SetTextureImage(c, root, kFourCcG5a3, sheet)) {
-        RT_LOG(RT_TAG_HLE) << "[opuc] pc art: no memory for a " << sheet.w << "x" << sheet.h << " sheet, kept the game's art" << std::endl;
+        RT_LOG(RT_TAG_HLE) << "[opua] pc art: no memory for a " << sheet.w << "x" << sheet.h << " sheet, kept the game's art" << std::endl;
         return;
     }
     for (const Placed& p : placed) {
@@ -429,10 +429,10 @@ void PatchAtlas(const CpuContext& c, uint32_t root) {
             Memory::Write16(p.f.rects + 4, static_cast<uint16_t>(p.r.w));
             Memory::Write16(p.f.rects + 6, static_cast<uint16_t>(p.r.h));
         }
-        RT_LOG(RT_TAG_HLE) << "[opuc] pc art: 0x" << std::hex << p.f.art->id << std::dec << " (" << p.f.art->note << ") "
+        RT_LOG(RT_TAG_HLE) << "[opua] pc art: 0x" << std::hex << p.f.art->id << std::dec << " (" << p.f.art->note << ") "
                            << p.pic.w << "x" << p.pic.h << " at " << p.r.x << "," << p.r.y << std::endl;
     }
-    RT_LOG(RT_TAG_HLE) << "[opuc] pc art: atlas sheet " << orig.w << "x" << orig.h << " -> " << sheet.w << "x" << sheet.h
+    RT_LOG(RT_TAG_HLE) << "[opua] pc art: atlas sheet " << orig.w << "x" << orig.h << " -> " << sheet.w << "x" << sheet.h
                        << " G5A3, " << placed.size() << " frame(s)" << std::endl;
 }
 
@@ -443,13 +443,13 @@ void PatchAlig(const CpuContext& c, uint32_t tex, const PcArtPic& art) {
     uint32_t fourCc = 0;
     if (!DecodeImage(c, Memory::Read32(tex + 0x20), src, fourCc) || fourCc == kFourCcGc32) return;  // GC32: done already
     if (src.w != art.srcW || src.h != art.srcH) {
-        RT_LOG(RT_TAG_HLE) << "[opuc] pc art: 0x" << std::hex << art.id << std::dec << " (" << art.note << ") size differs, kept" << std::endl;
+        RT_LOG(RT_TAG_HLE) << "[opua] pc art: 0x" << std::hex << art.id << std::dec << " (" << art.note << ") size differs, kept" << std::endl;
         return;
     }
     const Image pic = ReplayArt(art, {&src});
     DumpPicture(art.id, pic);
     if (SetTextureImage(c, tex, kFourCcGc32, pic))
-        RT_LOG(RT_TAG_HLE) << "[opuc] pc art: 0x" << std::hex << art.id << std::dec << " (" << art.note << ") " << pic.w << "x" << pic.h << std::endl;
+        RT_LOG(RT_TAG_HLE) << "[opua] pc art: 0x" << std::hex << art.id << std::dec << " (" << art.note << ") " << pic.w << "x" << pic.h << std::endl;
 }
 
 bool Enabled() {
@@ -462,7 +462,7 @@ bool Enabled() {
 extern "C" void OpuaPcArt_LoadAltx(CpuContext* ctx) {
     const CpuContext c = *ctx;
     GuestFunctions::NextTranslation(kLoadAltx)(ctx);
-    if (std::getenv("OPUA_TRACE_PC_ART")) RT_LOG(RT_TAG_HLE) << "[opuc] pc art: LoadAltx -> 0x" << std::hex << ctx->gpr[3] << std::dec << std::endl;
+    if (std::getenv("OPUA_TRACE_PC_ART")) RT_LOG(RT_TAG_HLE) << "[opua] pc art: LoadAltx -> 0x" << std::hex << ctx->gpr[3] << std::dec << std::endl;
     if (!Enabled()) return;
     try { PatchAtlas(c, ctx->gpr[3]); } catch (...) {}
 }
@@ -470,7 +470,7 @@ REGISTER_NATIVE_WRAPPER_AS(0x80269D5C, OpuaPcArt_LoadAltx, "OpuaPcArt_LoadAltx")
 
 // Tutorial page 1 "(Hold Down) Dash" (WindowTutorial::LayoutPage01Dash 800dca0c, event 10002 TutorialShow(1)) draws the
 // C icon 0xA006A4 twice, on the sprites at r4+0x28 and r4+0x34, for the game's double tap and hold. The PC dash is
-// one held Shift (wiimote_opuc.cpp sends the double tap itself), while a Shift tap dodges, so the second icon is hidden
+// one held Shift (wiimote_opua.cpp sends the double tap itself), while a Shift tap dodges, so the second icon is hidden
 // after the page is laid out: sprite object = *(r4+0x34), its first word the draw object whose vt+0xE4 is the
 // SetVisible the layout calls with 1.
 extern "C" void OpuaPcArt_TutorialDash(CpuContext* ctx) {
@@ -483,7 +483,7 @@ extern "C" void OpuaPcArt_TutorialDash(CpuContext* ctx) {
         const uint32_t obj = GuestPtr(spr) ? Memory::Read32(spr) : 0;
         if (!GuestPtr(obj)) return;
         Call(c, VFunc(obj, 0xE4), {obj, 0});
-        RT_LOG(RT_TAG_HLE) << "[opuc] pc art: tutorial dash page shows one key (second C icon hidden)" << std::endl;
+        RT_LOG(RT_TAG_HLE) << "[opua] pc art: tutorial dash page shows one key (second C icon hidden)" << std::endl;
     } catch (...) {}
 }
 REGISTER_NATIVE_WRAPPER_AS(0x800DCA0C, OpuaPcArt_TutorialDash, "OpuaPcArt_TutorialDash");

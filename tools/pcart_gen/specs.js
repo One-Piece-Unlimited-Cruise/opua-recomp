@@ -1,7 +1,7 @@
 // OPUA (RIPEAF) pictures that show a Wii Remote / Nunchuk button, and the recipe that redraws each with the PC key
 // (pcart_opua.js). Ids: an ALTX atlas entry id (the frame), or the fileId of a standalone ALIG (role 0x42). `arc` is the
 // pack the generator reads the picture from (the same picture is also inside the before_load_*.aar bundles). Keys name
-// actions of pcart_opua.js KEYS (wiimote_opuc.cpp kBindings). Contexts: in menus A = interact (E), B = back (Esc),
+// actions of pcart_opua.js KEYS (wiimote_opua.cpp kBindings). Contexts: in menus A = interact (E), B = back (Esc),
 // C = dodge (Shift: "in menus Shift is C"), Z = lockOn (MMB), − = minus (X), + = menu (Tab); in the field A = attack
 // (LMB), B = jump (Space), C = dodge (Shift), Z = lockOn (MMB), 1 = look (V), − = charSelect (C), + = pause (Esc), a
 // Remote shake = shake (RMB); check bubbles and other "press A here" prompts = interact (E). Vault: entities/button-art.
@@ -34,7 +34,7 @@ export const SPECS = [
   { arc: 'window/breakshot_en.aar', id: 0xa009e6, kind: 'icon', keys: ['shake'], fh: 23, note: 'Break Shot Remote shake' },
   { arc: 'window/breakshot_en.aar', id: 0xa009e9, kind: 'icon', keys: ['skill2'], fh: 21, shrink: true, note: 'row 8 key R (frame unused by the game)' },
   // PlayGuide panels (WindowPlayGuide::ShowGuide 800c9e3c), rebuilt for the PC fishing controls of
-  // hle/opuc/fishing_pc.cpp (the Cruise Simple input; fishing owns the keys while the rod is out) like the UC1 Play
+  // hle/opua/fishing_pc.cpp (the Cruise Simple input; fishing owns the keys while the rod is out) like the UC1 Play
   // tab's pcguide.js: 0 "Shake" is the tool guide (dig / net: RMB shakes), 1-4 the fishing guides. Sources: the other
   // guide pictures (the Hold panel, the caption letters).
   { arc: 'window/status_en.aar', id: 0xa00040, kind: 'guide', shrink: true, sources: [0xa00040, 0xa00041, 0xa00042, 0xa00043, 0xa00044], note: 'tool guide: Shake', rows: [

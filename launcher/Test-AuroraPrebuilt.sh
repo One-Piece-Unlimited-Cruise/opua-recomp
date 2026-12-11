@@ -29,7 +29,7 @@ if command -v shasum >/dev/null 2>&1; then
     (
         PATH="$PWD/fallback-tools"
         source "$launcher/build-cache.sh"
-        [[ $(opuc_fingerprint_tree workspace/third_party/aurora extern build) == "$fingerprint" ]]
+        [[ $(opua_fingerprint_tree workspace/third_party/aurora extern build) == "$fingerprint" ]]
     )
 fi
 touch package/native_prebuilt.cmake

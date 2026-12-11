@@ -11,11 +11,11 @@
 #include <SDL3/SDL_init.h>
 
 namespace {
-// OPUC_AUDIO_DUMP=<path>: append every block handed to SDL (interleaved stereo S16LE, before the queue cap) to a raw
+// OPUA_AUDIO_DUMP=<path>: append every block handed to SDL (interleaved stereo S16LE, before the queue cap) to a raw
 // PCM file, for measuring what the game produces (tools: level per second). The sample rate is logged once.
 void DumpPcm(const int16_t* samples, size_t sampleCount, int rate) {
     static FILE* f = [] {
-        const char* path = std::getenv("OPUC_AUDIO_DUMP");
+        const char* path = std::getenv("OPUA_AUDIO_DUMP");
         return path && *path ? std::fopen(path, "wb") : nullptr;
     }();
     if (!f || !samples || sampleCount == 0) return;

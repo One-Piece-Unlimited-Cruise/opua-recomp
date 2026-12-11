@@ -19,7 +19,7 @@ void ShutdownScheduler(Handle scheduler);
 Handle Create(std::size_t stackSize, Entry entry, void* argument);
 void Destroy(Handle context);
 bool IsCurrent(Handle context);
-// OPUC: the host context running right now (engine coroutines in runtime/src/hle/opuc/coroutine.cpp).
+// OPUA: the host context running right now (engine coroutines in runtime/src/hle/opua/coroutine.cpp).
 Handle Current();
 void Switch(Handle target);
 

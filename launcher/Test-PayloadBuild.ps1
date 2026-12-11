@@ -147,23 +147,23 @@ function Invoke-Logged([string]$File, [string[]]$Arguments, [string]$Log) {
 
 $oldPath = $env:PATH
 try {
-    $env:PATH = Get-OpucToolchainPath $toolkit
+    $env:PATH = Get-OpuaToolchainPath $toolkit
     $metadata = Join-Path $stage 'generated\base_translation_output.json'
     Invoke-Checked $translator @('translate-recursive', ('0x{0:X8}' -f $entry), '--project', $manifest,
         '--output-metadata', $metadata, '--threads', "$Parallel") 'Translating the synthetic DOL'
     Invoke-Checked $translator @('generate-data-init', '--project', $manifest) 'Generating synthetic data initialization'
     Invoke-Checked $translator @('emit-build-shards', '--project', $manifest) 'Emitting the build graph'
 
-    $package = Resolve-OpucNativePrebuiltDirectory $dependencies $bin (Join-Path $workspace 'third_party\aurora') `
+    $package = Resolve-OpuaNativePrebuiltDirectory $dependencies $bin (Join-Path $workspace 'third_party\aurora') `
         (Join-Path $workspace 'runtime\third_party')
     if (-not $package) { throw 'The staged payload rejects its own precompiled aurora package.' }
 
     $build = Join-Path $stage 'native-build'
-    $additional = @("-DMKW_X86_CPU_PROFILE=$X86CpuProfile", "-DOPUC_ICON_DIR=$(ConvertTo-OpucCMakePath $icons)")
+    $additional = @("-DMKW_X86_CPU_PROFILE=$X86CpuProfile", "-DOPUA_ICON_DIR=$(ConvertTo-OpuaCMakePath $icons)")
     # Tracing only: keep the try_compile trees and make lld name every file it reads. Neither flag
     # is part of the canonical flag set, so the precompiled package is still accepted.
     if ($TraceOutput) { $additional += @('--debug-trycompile', '-DCMAKE_EXE_LINKER_FLAGS=-Wl,--verbose') }
-    $configure = Get-OpucNativeConfigureArguments -SourceDirectory (Join-Path $stage 'runtime') -BuildDirectory $build `
+    $configure = Get-OpuaNativeConfigureArguments -SourceDirectory (Join-Path $stage 'runtime') -BuildDirectory $build `
         -Ninja $ninja -CCompiler (Join-Path $bin 'x86_64-w64-mingw32-clang.exe') `
         -CxxCompiler (Join-Path $bin 'x86_64-w64-mingw32-clang++.exe') `
         -ResourceCompiler (Join-Path $bin 'x86_64-w64-mingw32-windres.exe') `

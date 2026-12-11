@@ -29,7 +29,7 @@ constexpr bool PutAwayIsDpadRight = true;
 // y <= 0 ? clamp((z + 0.4) / -0.68, 0, 1) : 1; lean = sign(-10x) * clamp(|10x| - 2.5, 0, 1). UC2's TiltAccel (full
 // lean at |x| 0.3, full raise at z -1) gives only half a lean and 0.88 of a raise here, so the remote is held at
 // x = -(0.25 + 0.1 * |lean|) * sign(lean) and z = -(0.4 + 0.68 * pitch), y below 0.
-inline OpucFishing::V3 TiltAccelOpua(float pitch, float lean) {
+inline OpuaFishing::V3 TiltAccelOpua(float pitch, float lean) {
     const float p = std::clamp(pitch, 0.f, 1.f), l = std::clamp(lean, -1.f, 1.f);
     const float x = l == 0 ? 0.f : -(0.25f + 0.1f * std::fabs(l)) * (l > 0 ? 1.f : -1.f);
     const float z = p > 0 ? -(0.4f + 0.68f * p) : 0.f;
@@ -37,7 +37,7 @@ inline OpucFishing::V3 TiltAccelOpua(float pitch, float lean) {
     return {x, y, z};
 }
 
-// The lure flight, fitted in the recompilation (OPUC_TRACE_FISHING, Plains to Adventure on land, Fishing Rod: cast
+// The lure flight, fitted in the recompilation (OPUA_TRACE_FISHING, Plains to Adventure on land, Fishing Rod: cast
 // power 10, line 15): cast speeds 11.39 / 15.87 landed at 9.96 / 14.44 (lure-to-player, CharaFishing::GetLureDistance
 // 80054168); 19.80 and 28.04 passed the 15 line (state 2). The UC2 flight model (gravity 49) predicts a third of that.
 // ^[inferred: two landings on sloping ground; not fitted over water]

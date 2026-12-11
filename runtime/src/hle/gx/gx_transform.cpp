@@ -53,7 +53,7 @@ PPC_NATIVE_OVERRIDE_VOID(801A86B0 /*mkw:801733B4*/, GX__SetViewport_801733b4, (f
 extern "C" void GX__GetViewportv_801733e0(uint32_t oa) {
     if (!oa) return; for(int i=0; i<6; ++i) WriteGuestFloat(oa + i*4, g_viewportState[i]);
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801733E0, GX__GetViewportv_801733e0, (uint32_t oa), (oa));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801733E0, GX__GetViewportv_801733e0, (uint32_t oa), (oa));
 
 extern "C" void GX__SetZScaleOffset_80173400(float s, float o) {
     GxWorker::Run([s, o] { GXSetZScaleOffset(s, o); });
@@ -67,7 +67,7 @@ extern "C" void GX__SetZScaleOffset_80173400(float s, float o) {
         }
     } catch (...) {}
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80173400, GX__SetZScaleOffset_80173400, (float s, float o), (s, o));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 80173400, GX__SetZScaleOffset_80173400, (float s, float o), (s, o));
 
 extern "C" void GX__SetScissorBoxOffset_801734e0(int32_t xo, int32_t yo) {
     GxWorker::Run([xo, yo] { GXSetScissorBoxOffset(xo, yo); });
@@ -127,7 +127,7 @@ extern "C" void GX__GetProjectionv_801730cc(uint32_t pa) {
         BigEndian::WriteFloat32(out + i * sizeof(float), g_projectionVector[i]);
     }
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801730CC, GX__GetProjectionv_801730cc, (uint32_t pa), (pa));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801730CC, GX__GetProjectionv_801730cc, (uint32_t pa), (pa));
 
 // ============================================================================
 // Matrix Loading
@@ -164,7 +164,7 @@ extern "C" void GX__LoadPosMtxIndx_8017315c(uint32_t mi, uint32_t id) {
         GxWorker::Run([mtx = std::to_array(m), id]() mutable { GXLoadPosMtxImm((float(*)[4])mtx.data(), id); });
     }
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8017315C, GX__LoadPosMtxIndx_8017315c, (uint32_t mi, uint32_t id), (mi, id));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 8017315C, GX__LoadPosMtxIndx_8017315c, (uint32_t mi, uint32_t id), (mi, id));
 
 extern "C" void GX__LoadNrmMtxImm_80173188(uint32_t ma, uint32_t id) {
     const uint32_t* raw=(const uint32_t*)GuestToHostPtr(ma, 48); float m[12];
@@ -193,7 +193,7 @@ extern "C" void GX__LoadNrmMtxIndx3x3_801731e0(uint32_t mi, uint32_t id) {
         GxWorker::Run([mtx = std::to_array(m), id]() mutable { GXLoadNrmMtxImm((float(*)[4])mtx.data(), id); });
     }
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801731E0, GX__LoadNrmMtxIndx3x3_801731e0, (uint32_t mi, uint32_t id), (mi, id));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801731E0, GX__LoadNrmMtxIndx3x3_801731e0, (uint32_t mi, uint32_t id), (mi, id));
 
 extern "C" void GX__LoadTexMtxImm_80173234(uint32_t ma, uint32_t id, uint32_t t) {
     size_t c=(t==(uint32_t)GX_MTX3x4)?12:8;

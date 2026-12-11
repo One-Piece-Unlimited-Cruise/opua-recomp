@@ -28,18 +28,18 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3.0
 
-# Canonical configure flags (plus Assert-File / Invoke-Checked / Get-OpucFileSha256),
+# Canonical configure flags (plus Assert-File / Invoke-Checked / Get-OpuaFileSha256),
 # shared with launcher/Prepare-NativePrebuilt.ps1 so the precompiled aurora/third-party
 # archives and the objects compiled here can never be produced with different settings.
 # See NativeBuildFlags.ps1; Build-Installer.ps1 stages it beside this script.
 . (Join-Path $PSScriptRoot 'NativeBuildFlags.ps1')
 
-function Write-OpucBuildStep([string]$StepId, [string]$Message) {
+function Write-OpuaBuildStep([string]$StepId, [string]$Message) {
     <#
     Announces a build step. The identifier is the contract (BuildStepIds in
     OpuaRecomp.Setup.Common/InstallProgress.cs); the trailing sentence is only for the log.
     #>
-    Write-Host "OPUCBUILD:STEP:${StepId} $Message"
+    Write-Host "OPUABUILD:STEP:${StepId} $Message"
 }
 
 function Reset-LocalDirectory([string]$Path) {
@@ -64,7 +64,7 @@ $Workspace = [IO.Path]::GetFullPath($Workspace)
 $Toolkit = [IO.Path]::GetFullPath($Toolkit)
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
 $realWorkspace = $Workspace.TrimEnd('\')
-$Workspace = Get-OpucBuildSafePath $realWorkspace 'workspace' 'runtime\CMakeLists.txt'
+$Workspace = Get-OpuaBuildSafePath $realWorkspace 'workspace' 'runtime\CMakeLists.txt'
 if (-not [string]::IsNullOrWhiteSpace($IconDirectory)) {
     $IconDirectory = [IO.Path]::GetFullPath($IconDirectory)
     # The icon directory normally sits inside the workspace; give it the workspace's safe spelling.
@@ -75,7 +75,7 @@ if (-not [string]::IsNullOrWhiteSpace($IconDirectory)) {
 $translator = Join-Path $Toolkit 'Translator\Translator.Cli.exe'
 # A translator step takes seconds on 16 threads; past this it has hung, and failing lets the clean retry run.
 $translatorTimeoutSeconds = 1800
-$toolchain = Get-OpucBuildSafePath $Toolkit 'toolchain' 'CMake\bin\cmake.exe'
+$toolchain = Get-OpuaBuildSafePath $Toolkit 'toolchain' 'CMake\bin\cmake.exe'
 $cmake = Join-Path $toolchain 'CMake\bin\cmake.exe'
 $ninja = Join-Path $toolchain 'Ninja\ninja.exe'
 $toolchainBin = Join-Path $toolchain 'llvm-mingw\bin'
@@ -104,7 +104,7 @@ foreach ($required in @(
 # Everything game-specific this script needs is read from the project file rather than restated
 # here: the translation entry point below and the pinned main.dol digest. The project is the one
 # pinned to the extracted main.dol, so any other executable is refused before translation.
-$selectedProject = Resolve-OpucProjectForAssets $Workspace $assets
+$selectedProject = Resolve-OpuaProjectForAssets $Workspace $assets
 $project = $selectedProject.Path
 $pins = $selectedProject.Pins
 
@@ -128,7 +128,7 @@ if ($Parallel -gt 0) {
 $oldPath = $env:PATH
 $oldDotnet = $env:DOTNET_ROOT
 try {
-    $env:PATH = Get-OpucToolchainPath $toolchain
+    $env:PATH = Get-OpuaToolchainPath $toolchain
     Remove-Item Env:DOTNET_ROOT -ErrorAction SilentlyContinue
     Push-Location $Workspace
     try {
@@ -148,7 +148,7 @@ try {
         }
 
         if ($ForceCleanBuild) {
-            Write-Host 'OPUCBUILD: A clean build was requested; discarding every translation and build cache'
+            Write-Host 'OPUABUILD: A clean build was requested; discarding every translation and build cache'
             Reset-LocalDirectory $generated
             if (Test-Path -LiteralPath $build) { Remove-Item -LiteralPath $build -Recurse -Force }
         }
@@ -165,7 +165,7 @@ try {
         }
 
         if ($reuseTranslation) {
-            Write-OpucBuildStep 'reuse-translation' 'Reusing the completed translation'
+            Write-OpuaBuildStep 'reuse-translation' 'Reusing the completed translation'
         } else {
             # A failed translation must never leave provenance claiming the old outputs are current.
             if (Test-Path -LiteralPath $translationProvenance) { Remove-Item -LiteralPath $translationProvenance -Force }
@@ -222,14 +222,14 @@ try {
                 }
             }
             if ($keepNativeBuild) {
-                Write-Host 'OPUCBUILD: Reusing the incremental native build directory'
+                Write-Host 'OPUABUILD: Reusing the incremental native build directory'
             } else {
-                Write-Host 'OPUCBUILD: The native build cache does not belong to this toolchain; rebuilding from scratch'
+                Write-Host 'OPUABUILD: The native build cache does not belong to this toolchain; rebuilding from scratch'
                 Remove-Item -LiteralPath $build -Recurse -Force
             }
         }
         $dependencies = Join-Path $Workspace 'Dependencies'
-        $nativePrebuilt = Resolve-OpucNativePrebuiltDirectory $dependencies $toolchainBin `
+        $nativePrebuilt = Resolve-OpuaNativePrebuiltDirectory $dependencies $toolchainBin `
             $aurora (Join-Path $Workspace 'runtime\third_party')
         # A release installation ships the dependency headers only (PayloadPruning.ps1 leaves a
         # SOURCES-OMITTED.txt in each tree), so it has nothing to build aurora from: a package it
@@ -244,17 +244,17 @@ try {
                 'Uninstall it and install it again with the setup.')
         }
         if ($X86CpuProfile -eq 'v2') {
-            Write-Host 'OPUCBUILD: This CPU does not support x86-64-v3; building for x86-64-v2'
+            Write-Host 'OPUABUILD: This CPU does not support x86-64-v3; building for x86-64-v2'
         }
         # Always set, so a reused CMake cache can never keep an icon directory from an earlier run.
-        $iconArgument = '-DOPUC_ICON_DIR='
+        $iconArgument = '-DOPUA_ICON_DIR='
         if (-not [string]::IsNullOrWhiteSpace($IconDirectory) -and
             (Test-Path -LiteralPath (Join-Path $IconDirectory "$productTarget.rc") -PathType Leaf)) {
-            $iconArgument = "-DOPUC_ICON_DIR=$(ConvertTo-OpucCMakePath $IconDirectory)"
+            $iconArgument = "-DOPUA_ICON_DIR=$(ConvertTo-OpuaCMakePath $IconDirectory)"
         } elseif (-not [string]::IsNullOrWhiteSpace($IconDirectory)) {
-            Write-Host "OPUCBUILD: No product icon in $IconDirectory; the executable gets no icon"
+            Write-Host "OPUABUILD: No product icon in $IconDirectory; the executable gets no icon"
         }
-        $configure = Get-OpucNativeConfigureArguments `
+        $configure = Get-OpuaNativeConfigureArguments `
             -SourceDirectory (Join-Path $Workspace 'runtime') -BuildDirectory $build `
             -Ninja $ninja -CCompiler $cc -CxxCompiler $cxx -ResourceCompiler $windres `
             -AuroraDirectory $aurora `
@@ -270,8 +270,8 @@ try {
             'Compiling One Piece: Recompiled Adventure locally' -StepId 'compile'
 
         # Hashed once here; the published product records the same digests.
-        $dolSha = Get-OpucFileSha256 (Join-Path $assets 'main.dol')
-        $compilerSha = Get-OpucFileSha256 (Join-Path $toolchainBin 'clang-22.exe')
+        $dolSha = Get-OpuaFileSha256 (Join-Path $assets 'main.dol')
+        $compilerSha = Get-OpuaFileSha256 (Join-Path $toolchainBin 'clang-22.exe')
 
         Reset-LocalDirectory $OutputDirectory
         $exe = Join-Path $build $productExecutable
@@ -297,7 +297,7 @@ try {
             Compiler = "llvm-mingw clang-22 sha256:$compilerSha"
         }
         $provenance | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $OutputDirectory 'local-build.json') -Encoding UTF8
-        Write-Host "OPUCBUILD:OUTPUT=$OutputDirectory"
+        Write-Host "OPUABUILD:OUTPUT=$OutputDirectory"
     } finally { Pop-Location }
 } finally {
     $env:PATH = $oldPath

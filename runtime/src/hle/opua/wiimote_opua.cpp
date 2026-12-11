@@ -35,7 +35,8 @@
 //             not checked.
 //             In menus and windows ("ui": no field camera runs, follow / first-person / lock-on, see FieldCamera
 //             below) Esc and RMB mean
-//             B, WASD also send the D-pad and Shift is C, as in the Play app.
+//             B, WASD also send the D-pad and Shift is C, as in the Play app. In the camp menu's top list, where B
+//             only moves the cursor to Back, a right click also fires Back (OpuaInput_CampMenuPad below).
 //             Mouse look: on the field the mouse is captured (relative mode) and turns the follow / first-person
 //             camera ([game] mouse_camera; see "Mouse camera" below); menus free it, Alt held frees it.
 //             Fishing: while the rod is out fishing_pc.cpp owns A, B, D-pad Right and the accelerometer (the Play app's
@@ -45,7 +46,7 @@
 //             Input is ignored while the runtime overlay blocks input.
 //   gamepad   first SDL gamepad: South=A East=B West=1 North=2 Start=+ Back=- Guide=HOME, D-pad, left stick,
 //             left trigger=Z left shoulder=C, right shoulder=shake
-//   script    OPUC_INPUT_SCRIPT="<sec>:<buttons>[:<dur>],..." with buttons joined by '+', e.g. "8:A:0.2,12:A+B"
+//   script    OPUA_INPUT_SCRIPT="<sec>:<buttons>[:<dur>],..." with buttons joined by '+', e.g. "8:A:0.2,12:A+B"
 //             (seconds since the first KPADRead; default duration 0.15 s). Stick: SX=-1..1 / SY=-1..1 tokens.
 //             "S<hex mode>@<sec>:<buttons>[:<dur>]" counts from the first read that sees the BattleCamera in that
 //             mode (+0x44; 0 = the follow camera), e.g. "S0@3:A" presses A 3 s after the field camera first runs.
@@ -53,11 +54,12 @@
 //             "MOUSE_LEFT|MIDDLE|RIGHT" / "WHEEL" press keyboard / mouse inputs through the scheme above (for tests),
 //             e.g. "S0@4:KEY_LSHIFT:0.1"; "MDX=<px>" / "MDY=<px>" move the mouse that many pixels a frame while the
 //             event lasts.
-//   OPUC_TRACE_INPUT=1 logs every change of the written hold word, the ui flag, shake pulses and mouse camera steps.
+//   OPUA_TRACE_INPUT=1 logs every change of the written hold word, the ui flag, shake pulses and mouse camera steps.
 #include "hle_stubs.h"
 #include "fishing_motion.h"
 #include "fishing_pc.h"
 #include "dev_pages.h"
+#include "guest_call.h"
 #include "abi_bridge.h"
 #include "guest_function_imports.h"
 #include "input_bindings.h"
@@ -159,7 +161,7 @@ struct Keyboard {
     struct { bool on = false; int frames = 0; bool dash = false; int hold = 0; } dodge;
     uint64_t frame = 0;
     std::atomic<bool> ui{true};
-    std::atomic<bool> captured{false};   // relative mouse mode is on (OpucInput_UpdateMouseCapture)
+    std::atomic<bool> captured{false};   // relative mouse mode is on (OpuaInput_UpdateMouseCapture)
     bool watching = false;
 } kb;
 
@@ -260,6 +262,7 @@ constexpr uint32_t kCameraParamPtr = 0x80449FB4;    // r13-0x6A8C: the chara/cam
 constexpr uint32_t kSoloUpdate = 0x8000A83C;        /*uc2:804CAE14 GWCameraSolo::UpdateRotation*/
 constexpr uint32_t kSubjectUpdate = 0x8000BEDC;     /*uc2:804CC718 GWCameraSubject::Update*/
 std::atomic<uint64_t> g_fieldCamFrame{0};          // kb.frame + 1 of the last mode 0 / 1 / 7 / 8 update (0 = never)
+std::atomic<uint64_t> g_backClickFrame{0};         // kb.frame of the sample that saw a right-click press in a menu
 
 bool FieldCamera() {
     const uint64_t f = g_fieldCamFrame.load(std::memory_order_relaxed);
@@ -318,6 +321,8 @@ KbSample ReadKeyboard(bool ui, const std::array<bool, kCodeCount>& scriptKeys, i
     if (!kb.queue.empty()) { m = kb.queue.front(); kb.queue.pop_front(); }
 
     const bool rmb = kb.held[kMouseRight] || kb.latched[kMouseRight];
+    // A right-click press (latched only on a new press) in a menu: "back" for OpuaInput_CampMenuPad below.
+    if (ui && kb.latched[kMouseRight]) g_backClickFrame.store(kb.frame + 1, std::memory_order_relaxed);
     const bool mouseShake = h(Shake) && !(ui && rmb);
     KbSample s;
     if (h(Attack) || h(Interact) || m.A) s.hold |= kA;
@@ -417,16 +422,16 @@ uint32_t ParseButton(const std::string& t, ScriptEvent& e) {
     if (t.rfind("SY=", 0) == 0) { e.stick = true; e.sy = std::strtof(t.c_str() + 3, nullptr); return 0; }
     if (t.rfind("MDX=", 0) == 0) { e.mdx = std::strtof(t.c_str() + 4, nullptr); return 0; }
     if (t.rfind("MDY=", 0) == 0) { e.mdy = std::strtof(t.c_str() + 4, nullptr); return 0; }
-    RT_LOG(RT_TAG_HLE) << "[opua] OPUC_INPUT_SCRIPT: unknown token '" << t << "'" << std::endl;
+    RT_LOG(RT_TAG_HLE) << "[opua] OPUA_INPUT_SCRIPT: unknown token '" << t << "'" << std::endl;
     return 0;
 }
 
 void Init() {
     g.init = true;
     g.start = std::chrono::steady_clock::now();
-    g.trace = std::getenv("OPUC_TRACE_INPUT") != nullptr;
+    g.trace = std::getenv("OPUA_TRACE_INPUT") != nullptr;
     InitKeyboard();
-    if (const char* s = std::getenv("OPUC_INPUT_SCRIPT")) {
+    if (const char* s = std::getenv("OPUA_INPUT_SCRIPT")) {
         std::string all(s);
         size_t pos = 0;
         while (pos < all.size()) {
@@ -478,7 +483,7 @@ struct Sample {
     float sx = 0, sy = 0;
     bool shake = false, shakePulse = false, nunchukShake = false;
     bool ui = false;
-    bool scriptMouse = false;   // an OPUC_INPUT_SCRIPT MDX / MDY event moved the mouse this frame
+    bool scriptMouse = false;   // an OPUA_INPUT_SCRIPT MDX / MDY event moved the mouse this frame
     double mousePxX = 0, mousePxY = 0;
 };
 
@@ -488,7 +493,7 @@ Sample Poll() {
     const uint32_t mode = CameraMode();
     if (mode != 0xFFFFFFFFu) g.modeEntered.emplace(mode, t);
     // Fishing runs its own camera (mode 4), but its keys are field keys (RMB hooks, Space reels in): fishing_pc.cpp.
-    s.ui = !FieldCamera() && !OpucFishing::Active();
+    s.ui = !FieldCamera() && !OpuaFishing::Active();
 
     // Script events: Wii buttons go straight into the sample; KEY_/MOUSE_/WHEEL tokens go through the scheme.
     std::array<bool, kCodeCount> scriptKeys{};
@@ -743,17 +748,55 @@ extern "C" void OpuaInput_LockOnCameraUpdate(CpuContext* ctx) {
 }
 REGISTER_NATIVE_WRAPPER_AS(0x8000DB50, OpuaInput_LockOnCameraUpdate, "OpuaInput_LockOnCameraUpdate");
 
-// BattleCamera mode 8 update 8000f364 (table entry 8; an empty function, blr): the lock-on camera close to the
-// target. 8000db50 switches 7 -> 8 when the target comes near and 8 -> 7 again, so mode 8 is lock-on as well.
-extern "C" void OpuaInput_LockOnNearCameraUpdate(CpuContext* ctx) {
-    if (LockOnCountsAsField()) g_fieldCamFrame.store(kb.frame + 1, std::memory_order_relaxed);
-    GuestFunctions::NextTranslation(0x8000F364)(ctx);
+// Modes 7 and 8 share that update: BattleCamera_SetMode 80009158 gives both the table row at 803603e8 (8000db50).
+// The empty update 8000f364 (blr, row 803603f4) is mode 9, the camp menu camera, not a lock-on mode. Until
+// 2026-12-11 this file wrapped it as "lock-on near" and counted it as field, so the camp menu, its content windows
+// (Development, Storehouse, ...) and their Yes / No boxes got the field scheme: right click was a Remote shake
+// instead of B and Esc was + instead of B. Mode 9 now stays "ui".
+
+// ---------------------------------------------------------------------------------------------------------------
+// Right click = back, where B alone does not go back.
+// The camp menu (WindowCampMenu.cpp; built by 800f93ac, task update 800f9c80 -> pad handler 800f9c8c, r3 = the
+// menu) has 11 rows {text +0x150, widget +0x154} 8 bytes apart (800fb3a8); row 10 is "Back" (widget handle at
+// +0x1A4, event-4 callback 800fc82c from the table 80355e00: it calls the close callback +0x1B4(+0x1B0, 0, 10, 0)
+// and starts the close, 800fae9c). The pad handler only moves the cursor to Back on a B trigger (when +0x23, "a
+// content window is open", is clear) and toggles the camp backdrop (800f9edc) on 1. So on the Wii, B then A
+// leaves the camp; here a right click leaves it at once: after the game's own handler ran (B already put the
+// cursor on Back), the wrapper fires Back's callback as the A press would. Content windows (Development = WindowCamp
+// 801073ac mode 2, update 800fed10) and the Yes / No box (WindowChoices 800ca294, which puts the cursor on No and
+// binds B to No: 802b8590(No, 0x20)) already go back / pick No on B, so the right click (B in menus) is enough there.
+// OPUA_HLE_RCLICK_BACK=0 turns the camp shortcut off.
+// ---------------------------------------------------------------------------------------------------------------
+static bool RightClickBackOn() {
+    static const bool on = [] { const char* v = std::getenv("OPUA_HLE_RCLICK_BACK"); return !(v && v[0] == '0'); }();
+    return on;
 }
-REGISTER_NATIVE_WRAPPER_AS(0x8000F364, OpuaInput_LockOnNearCameraUpdate, "OpuaInput_LockOnNearCameraUpdate");
+
+extern "C" void OpuaInput_CampMenuPad(CpuContext* ctx) {
+    const uint32_t menu = ctx->gpr[3];
+    const CpuContext caller = *ctx;
+    GuestFunctions::NextTranslation(0x800F9C8C)(ctx);
+    const uint64_t click = g_backClickFrame.load(std::memory_order_relaxed);
+    if (!RightClickBackOn() || click == 0 || click != kb.frame || !GuestPtr(menu)) return;
+    g_backClickFrame.store(0, std::memory_order_relaxed);
+    try {
+        const uint32_t back = Memory::Read32(menu + 0x1A4);    // row 10's widget handle
+        const uint32_t group = Memory::Read32(menu + 0x18);    // the rows' widget group handle
+        if (Memory::Read8(menu + 0x23) != 0 || !GuestPtr(back) || !GuestPtr(group)) return;
+        const uint32_t groupObj = Memory::Read32(group), backObj = Memory::Read32(back);
+        // The row callbacks' own guard (800fbab4 / 800fc82c's callers): neither the group nor the row is locked.
+        if (!GuestPtr(groupObj) || !GuestPtr(backObj) || Memory::Read8(groupObj + 0xB4) != 0 ||
+            Memory::Read8(backObj + 0xB4) != 0)
+            return;
+        OpuaGuest::Call(caller, 0x800FC82C, {back});
+        if (g.trace) RT_LOG(RT_TAG_HLE) << "[opua] right click: camp menu Back" << std::endl;
+    } catch (...) {}
+}
+REGISTER_NATIVE_WRAPPER_AS(0x800F9C8C, OpuaInput_CampMenuPad, "OpuaInput_CampMenuPad");
 
 // WPADProbe 802cb554 /*uc2:802d0e00*/: channel 0 has a remote with a Nunchuk (WPAD_DEV_FREESTYLE = 1), the others
 // nothing. ALPadWii::Read 80283228 stores the type at pad +0x4320 and ConvertKpadToRaw reads the stick only for 1.
-extern "C" int32_t WPADProbe_OPUC(uint32_t chan, uint32_t typePtr) {
+extern "C" int32_t WPADProbe_OPUA(uint32_t chan, uint32_t typePtr) {
     if (chan != 0) {
         if (typePtr) Memory::Write32(typePtr, 0xFD);  // WPAD_DEV_NOT_FOUND
         return -1;                                     // WPAD_ERR_NO_CONTROLLER
@@ -761,7 +804,7 @@ extern "C" int32_t WPADProbe_OPUC(uint32_t chan, uint32_t typePtr) {
     if (typePtr) Memory::Write32(typePtr, 1);
     return 0;
 }
-PPC_NATIVE_OVERRIDE(802CB554, WPADProbe_OPUC, int32_t, (uint32_t chan, uint32_t typePtr), (chan, typePtr));  /*uc2:802D0E00*/
+PPC_NATIVE_OVERRIDE(802CB554, WPADProbe_OPUA, int32_t, (uint32_t chan, uint32_t typePtr), (chan, typePtr));  /*uc2:802D0E00*/
 
 // KPADRead 801c9e58 /*uc2:8031225c*/ (chan, buf, length; returns the sample count): one call per game frame from
 // ALPadWii::Read for channel 0 (length 16), and one KPADRead(0, stack buffer of 0x88 bytes, 1) at boot (802866b0,
@@ -820,24 +863,24 @@ void TestLockOn() {
     } catch (...) {}
 }
 
-extern "C" int32_t KPADRead_OPUC(uint32_t chan, uint32_t buf, uint32_t length) {
+extern "C" int32_t KPADRead_OPUA(uint32_t chan, uint32_t buf, uint32_t length) {
     if (!g.init) Init();
     if (chan != 0 || buf == 0 || length == 0) return 0;
     static double sampleAcc = 0;
-    sampleAcc += OpucFishing::kSamplesPerFrame;
+    sampleAcc += OpuaFishing::kSamplesPerFrame;
     int n = static_cast<int>(sampleAcc);
     sampleAcc -= n;
     n = std::clamp(n, 1, static_cast<int>(std::min<uint32_t>(length, 16)));
     const Sample s = Poll();
     uint32_t hold = s.hold;
-    OpucDev::Tick();  // Cheats > General: Freeze Enemies (dev_pages.cpp)
+    OpuaDev::Tick();  // Cheats > General: Freeze Enemies (dev_pages.cpp)
     TestLockOn();
 
     // Fishing owns A, B, D-pad Right and the accelerometer while the player fishes (fishing_pc.cpp, the Cruise PC
     // fishing controls): the cast key is anything that sends A, the hook key a shake, the quit key B.
     static uint32_t lastPhysHold = 0;
     static bool lastShake = false;
-    OpucFishing::PadIn fin;
+    OpuaFishing::PadIn fin;
     fin.cast = (s.hold & kA) != 0;
     fin.quitEdge = (s.hold & kB) && !(lastPhysHold & kB);
     fin.hookEdge = (s.shake && !lastShake) || s.shakePulse;
@@ -845,9 +888,9 @@ extern "C" int32_t KPADRead_OPUC(uint32_t chan, uint32_t buf, uint32_t length) {
     fin.sy = s.sy;
     lastPhysHold = s.hold;
     lastShake = s.shake;
-    static std::vector<OpucFishing::V3> fishAcc;
-    OpucFishing::PadOut fo;
-    const bool fishing = OpucFishing::Frame(fin, n, fishAcc, fo);
+    static std::vector<OpuaFishing::V3> fishAcc;
+    OpuaFishing::PadOut fo;
+    const bool fishing = OpuaFishing::Frame(fin, n, fishAcc, fo);
     if (fishing) {
         hold &= ~(kA | kB);
         if (fo.A) hold |= kA;
@@ -861,7 +904,7 @@ extern "C" int32_t KPADRead_OPUC(uint32_t chan, uint32_t buf, uint32_t length) {
     std::vector<Vec3> acc(static_cast<size_t>(n), ra);
     if (fishing)
         for (int i = 0; i < n; ++i)
-            if (static_cast<size_t>(n - 1 - i) < fishAcc.size()) { const OpucFishing::V3& f = fishAcc[n - 1 - i]; acc[i] = {f.x, f.y, f.z}; }
+            if (static_cast<size_t>(n - 1 - i) < fishAcc.size()) { const OpuaFishing::V3& f = fishAcc[n - 1 - i]; acc[i] = {f.x, f.y, f.z}; }
     // acc_speed (+0x1C) is |acc - previous sample|; WiiMotion::AnalyzeSample reads it with acc_value (+0x18).
     static Vec3 prevAcc{0.f, -1.f, 0.f};
     std::vector<float> speed(static_cast<size_t>(n), 0.f);
@@ -908,21 +951,21 @@ extern "C" int32_t KPADRead_OPUC(uint32_t chan, uint32_t buf, uint32_t length) {
     g.lastAccValue = raValue;
     return n;
 }
-PPC_NATIVE_OVERRIDE(801C9E58, KPADRead_OPUC, int32_t, (uint32_t chan, uint32_t buf, uint32_t length), (chan, buf, length));  /*uc2:8031225C*/
+PPC_NATIVE_OVERRIDE(801C9E58, KPADRead_OPUA, int32_t, (uint32_t chan, uint32_t buf, uint32_t length), (chan, buf, length));  /*uc2:8031225C*/
 
 // Mouse camera capture, once per presented frame from settings_overlay::Draw (the thread that pumps SDL events, so
 // the SDL window calls are safe): relative mouse mode while the field has the controls (the follow / first-person
 // camera runs: the scheme's "ui" flag is clear), the game window has the keyboard focus, the runtime overlay does not
 // own input and Alt is not held. Menus get the cursor back.
-void OpucInput_UpdateMouseCapture() {
+void OpuaInput_UpdateMouseCapture() {
     static SDL_Window* captured = nullptr;
     SDL_Window* focus = SDL_GetKeyboardFocus();
     const bool alt = (SDL_GetModState() & SDL_KMOD_ALT) != 0;
     const bool field = kb.watching && RuntimeConfigFile::MouseCamera(true) && !InputBindings::InputBlocked() &&
                        !kb.ui.load(std::memory_order_relaxed) && !alt;
-    // Test switch OPUC_MOUSE_CAPTURE=0: never capture (scripted runs keep the desktop's mouse; MDX / MDY still turn
+    // Test switch OPUA_MOUSE_CAPTURE=0: never capture (scripted runs keep the desktop's mouse; MDX / MDY still turn
     // the camera).
-    static const bool noCapture = [] { const char* e = std::getenv("OPUC_MOUSE_CAPTURE"); return e && e[0] == '0'; }();
+    static const bool noCapture = [] { const char* e = std::getenv("OPUA_MOUSE_CAPTURE"); return e && e[0] == '0'; }();
     const bool want = field && focus && !noCapture;
     static bool noFocusLogged = false;
     if (g.trace && field && !focus && !noFocusLogged) {

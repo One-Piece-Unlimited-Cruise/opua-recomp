@@ -1,4 +1,4 @@
-#include "hle/opuc/milestones.h"
+#include "hle/opua/milestones.h"
 // gx_copy.cpp - Framebuffer Copy Operations
 #include "gx_internal.h"
 
@@ -100,11 +100,11 @@ void InvalidateEfbCopyDestinationsForRange(uint32_t addr, uint32_t size, int kee
                 ++it;
                 continue;
             }
-            static const bool traceTex = std::getenv("OPUC_TRACE_TEX") != nullptr;
+            static const bool traceTex = std::getenv("OPUA_TRACE_TEX") != nullptr;
             if (keepCopiesOfFrame >= 0) {
                 const auto frameIt = g_efbCopyFrame.find(it->first);
                 if (frameIt != g_efbCopyFrame.end() && frameIt->second == keepCopiesOfFrame) {
-                    // OPUC_TRACE_TEX=1: count the copies a worker-time frame check would have retired.
+                    // OPUA_TRACE_TEX=1: count the copies a worker-time frame check would have retired.
                     if (traceTex && keepCopiesOfFrame != g_gxFrameCount) {
                         static uint32_t saved = 0;
                         ++saved;
@@ -193,9 +193,9 @@ PPC_NATIVE_OVERRIDE_VOID(801A594C /*mkw:8016FC24*/, GX__SetDispCopyGamma_8016fc2
 // ============================================================================
 
 extern "C" void GX__CopyDisp_8016fc38(uint32_t da, uint32_t c) {
-    OPUC_MILESTONE("frame");
-    OpucCountCopyDisp();
-    // OPUC draws its own strap/health screen (startlogo/*.aar); lift the runtime startup cover at the first copy.
+    OPUA_MILESTONE("frame");
+    OpuaCountCopyDisp();
+    // OPUA draws its own strap/health screen (startlogo/*.aar); lift the runtime startup cover at the first copy.
     settings_overlay::NotifyStrapInputAccepted();
     EnsureAuroraFrameActive();
     if (GxWorker::ShouldDefer()) {
@@ -220,8 +220,8 @@ PPC_NATIVE_OVERRIDE_VOID(801A5960 /*mkw:8016FC38*/, GX__CopyDisp_8016fc38, (uint
 
 
 extern "C" void GX__CopyTex_8016fd74(uint32_t da, uint32_t c) {
-    // OPUC_TRACE_TEX=1: one line per distinct copy destination (pairs with the tex-load lines of gx_texture.cpp).
-    static const bool traceTex = std::getenv("OPUC_TRACE_TEX") != nullptr;
+    // OPUA_TRACE_TEX=1: one line per distinct copy destination (pairs with the tex-load lines of gx_texture.cpp).
+    static const bool traceTex = std::getenv("OPUA_TRACE_TEX") != nullptr;
     if (traceTex) {
         static std::mutex m;
         static std::set<uint32_t> seen;

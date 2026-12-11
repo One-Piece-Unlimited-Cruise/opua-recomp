@@ -219,8 +219,8 @@ void ViSetR3(CpuContext* ctx, uint32_t value)
 
 void WriteGuestStateLocked() {
     try {
-        Memory::Write32(kViInitializedFlagAddr, 1);  // OPUC: VIInit uses 32-bit stw/lwz (802833f8)
-        Memory::Write32(kViTimingGuardAddr, 1);      // OPUC: 32-bit, compared == 1 at 80282d88
+        Memory::Write32(kViInitializedFlagAddr, 1);  // OPUA: VIInit uses 32-bit stw/lwz (802833f8)
+        Memory::Write32(kViTimingGuardAddr, 1);      // OPUA: 32-bit, compared == 1 at 80282d88
         Memory::Write32(kViTvFormatAddr, g_vi.tvFormat);
         Memory::Write16(kViRenderWidthAddr, static_cast<uint16_t>(g_vi.renderWidth));
         Memory::Write16(kViRenderHeightAddr, static_cast<uint16_t>(g_vi.renderHeight));
@@ -655,14 +655,14 @@ extern "C" void VIInit_caseD_1_HLE_801b993c(CpuContext* ctx)
     (void)ctx;
     RT_LOG(RT_TAG_VI) << "VIInit_caseD_1_801b993c stubbed" << std::endl;
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801B993C, VIInit_caseD_1_HLE_801b993c, (CpuContext* ctx), (ctx));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801B993C, VIInit_caseD_1_HLE_801b993c, (CpuContext* ctx), (ctx));
 
 extern "C" void VIInit_caseD_2_HLE_801b9944(CpuContext* ctx)
 {
     (void)ctx;
     RT_LOG(RT_TAG_VI) << "VIInit_caseD_2_801b9944 stubbed" << std::endl;
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801B9944, VIInit_caseD_2_HLE_801b9944, (CpuContext* ctx), (ctx));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801B9944, VIInit_caseD_2_HLE_801b9944, (CpuContext* ctx), (ctx));
 
 // -----------------------------------------------------------------------------
 // VISetPreRetraceCallback (0x801B90F4)
@@ -819,7 +819,7 @@ extern "C" void VIGetNextFrameBuffer_HLE_801bab24(CpuContext* ctx)
     ViSetR3(ctx, fb);
     VI_HLE_PollRetrace(ctx);
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801BAB24, VIGetNextFrameBuffer_HLE_801bab24, (CpuContext* ctx), (ctx));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801BAB24, VIGetNextFrameBuffer_HLE_801bab24, (CpuContext* ctx), (ctx));
 
 extern "C" void VISetBlack_HLE_801bab2c(CpuContext* ctx)
 {

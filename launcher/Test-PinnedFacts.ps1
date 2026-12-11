@@ -1,6 +1,6 @@
 # Fails the release build when a fact duplicated across the repo stops agreeing with the copy
-# that owns it (each projects/*/recomp.yml). Scripts read pinned facts through Get-OpucProjectPins
-# or build-cache.sh's opuc_project_pin, but some consumers can't read YAML (the C++ runtime header,
+# that owns it (each projects/*/recomp.yml). Scripts read pinned facts through Get-OpuaProjectPins
+# or build-cache.sh's opua_project_pin, but some consumers can't read YAML (the C++ runtime header,
 # the C# product constants, and hand-written lists on both sides of the C#/PowerShell boundary),
 # so those are checked here instead.
 [CmdletBinding()]
@@ -50,7 +50,7 @@ function Compare-Set([string[]]$Expected, [string[]]$Actual, [string]$ExpectedNa
 # Every supported release is one projects/<name>/recomp.yml, the same set Build-Installer.ps1 ships.
 $releases = @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'projects') -Directory | Sort-Object Name |
     ForEach-Object { Join-Path $_.FullName 'recomp.yml' } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
-    ForEach-Object { $pins = Get-OpucProjectPins $_; $pins.Project = $_; [pscustomobject]$pins })
+    ForEach-Object { $pins = Get-OpuaProjectPins $_; $pins.Project = $_; [pscustomobject]$pins })
 if ($releases.Count -eq 0) { throw 'No projects/*/recomp.yml was found; update Test-PinnedFacts.ps1.' }
 foreach ($key in @('GameId', 'DolSha256')) {
     foreach ($duplicate in @($releases | Group-Object $key | Where-Object Count -gt 1)) {
@@ -122,7 +122,7 @@ foreach ($mandatory in ([regex]::Matches($parameterBlock,
 $installProgress = Read-SourceFile (Join-Path $common 'InstallProgress.cs') 'InstallProgress.cs'
 $knownSteps = Get-QuotedList $installProgress '(?s)class BuildStepIds\s*\{(.*?)\n\}' `
     'const string \w+ = "([^"]+)";' 'BuildStepIds'
-$emittedSteps = @([regex]::Matches($localBuild, "(?:-StepId|Write-OpucBuildStep)\s+'([^']+)'") |
+$emittedSteps = @([regex]::Matches($localBuild, "(?:-StepId|Write-OpuaBuildStep)\s+'([^']+)'") |
     ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
 Compare-Set $knownSteps $emittedSteps 'BuildStepIds' 'the steps LocalBuild.ps1 emits'
 

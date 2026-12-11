@@ -1,5 +1,5 @@
-// GameCube PAD library. OPUC reads its controls only through KPAD (the virtual Wii Remote in
-// hle/opuc/wiimote_opuc.cpp), so GameCube pad input is not routed to the game: PADInit / PADRead /
+// GameCube PAD library. OPUA reads its controls only through KPAD (the virtual Wii Remote in
+// hle/opua/wiimote_opua.cpp), so GameCube pad input is not routed to the game: PADInit / PADRead /
 // PADControlMotor are not replaced. The game does call PADReset(0xF0000000) once during boot (vault
 // entities/pad-input); the translated SDK version would program the SI hardware, so PADReset and
 // PADRecalibrate stay answered by aurora's PAD layer.

@@ -201,4 +201,4 @@ done < <(find "$frameworks" -type f -print; printf '%s\n' "$macos/$exe_name")
 find "$frameworks" -type f -exec codesign --force --sign - {} +
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
-printf 'OPUCBUILD:APP=%s\n' "$app"
+printf 'OPUABUILD:APP=%s\n' "$app"

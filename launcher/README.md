@@ -113,7 +113,7 @@ training an instrumented aarch64 compiler hung in an SDL3 compiler check). The o
 every back end and linked clang, lld and llvm-ar statically each on its own.
 `.github/workflows/toolchain.yml` builds both archives and publishes them as a `toolchain-*` prerelease of this
 repository when such a tag is pushed; `prepare-portable-tools.sh` pins each by URL and SHA-256, and
-`OPUC_SLIM_LLVM_ARCHIVE=<file>` tries a local build instead.
+`OPUA_SLIM_LLVM_ARCHIVE=<file>` tries a local build instead.
 
 Windows keeps llvm-mingw's own compiler. An x86-only build of the same commit in llvm-mingw's layout, ThinLTO plus a
 PGO profile trained on `Test-Recompilation.ps1`, compiled the translated game byte-identically and as fast, but

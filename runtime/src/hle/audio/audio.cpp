@@ -193,7 +193,7 @@ extern "C" uint32_t AICheckInit_80124094()
     Memory::TryRead32(kAIInitializedAddr, initialized);
     return initialized;
 }
-OPUC_UNBOUND(REGISTER_NATIVE_FUNCTION, 0x80124094, AICheckInit_80124094);
+OPUA_UNBOUND(REGISTER_NATIVE_FUNCTION, 0x80124094, AICheckInit_80124094);
 
 
 
@@ -285,7 +285,7 @@ extern "C" void AIStartDMA_80124048()
 PPC_NATIVE_OVERRIDE_VOID(8019B908 /*mkw:80124048*/, AIStartDMA_80124048, (), ());
 
 // AIStopDMA counterpart (MKWii never stops AI DMA, so upstream has no binding; OPUA's registration is in
-// hle/opuc/sound_opuc.cpp): stop delivering DMA blocks and their callbacks.
+// hle/opua/sound_opua.cpp): stop delivering DMA blocks and their callbacks.
 extern "C" void Audio_HLE_StopDma()
 {
     std::lock_guard<std::mutex> lock(g_ai.mutex);
@@ -311,7 +311,7 @@ extern "C" uint32_t AIGetDMALength_80124084()
     std::lock_guard<std::mutex> lock(g_ai.mutex);
     return g_ai.length;
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE, 80124084, AIGetDMALength_80124084, uint32_t, (), ());
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE, 80124084, AIGetDMALength_80124084, uint32_t, (), ());
 
 extern "C" uint32_t AIGetDSPSampleRate_8012409c()
 {
@@ -319,7 +319,7 @@ extern "C" uint32_t AIGetDSPSampleRate_8012409c()
     // SDK AIGetDSPSampleRate returns AIDFR^1: 0 for 32 kHz, 1 for 48 kHz.
     return (g_ai.sampleRate == 48000u) ? 1u : 0u;
 }
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE, 8012409C, AIGetDSPSampleRate_8012409c, uint32_t, (), ());
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE, 8012409C, AIGetDSPSampleRate_8012409c, uint32_t, (), ());
 
 extern "C" void DSPSendMailToDSP_8015d430(uint32_t mail)
 {
@@ -332,7 +332,7 @@ extern "C" void SoundPlayerSetVolume_800a35e0(uint32_t soundPlayer, float volume
     MusicAttenuation::SetSoundPlayerVolume(soundPlayer, volume);
 }
 
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 800A35E0, SoundPlayerSetVolume_800a35e0,
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 800A35E0, SoundPlayerSetVolume_800a35e0,
               (uint32_t soundPlayer, float volume), (soundPlayer, volume));
 
 extern "C" uint32_t DSPCheckMailToDSP_8015d3fc()

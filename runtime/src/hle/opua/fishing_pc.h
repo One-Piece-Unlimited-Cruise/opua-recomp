@@ -1,5 +1,5 @@
 // PC fishing for OPUA (ported from the Unlimited Cruise 2 recompilation's fishing_pc, itself from the UC1 Play tab's
-// play/fishing.js "Simple input"; not in the game): the controls the virtual Wii Remote (wiimote_opuc.cpp) sends while
+// play/fishing.js "Simple input"; not in the game): the controls the virtual Wii Remote (wiimote_opua.cpp) sends while
 // the player fishes. The PlayGuide pictures that show these controls are drawn by pc_pictures.cpp (pcart_gen specs).
 #pragma once
 
@@ -7,7 +7,7 @@
 
 #include <vector>
 
-namespace OpucFishing {
+namespace OpuaFishing {
 
 // The keyboard / mouse state of one 60 Hz frame (the Play tab's Fishing key group, default keys).
 struct PadIn {
@@ -25,7 +25,7 @@ struct PadOut {
     bool right = false;   // a D-pad Right press (put the rod away)
 };
 
-// True while the player fishes (the fishing update ran within the last frames): wiimote_opuc.cpp then reads the keys
+// True while the player fishes (the fishing update ran within the last frames): wiimote_opua.cpp then reads the keys
 // as field keys (RMB hooks, Space reels in) although the fishing camera (mode 4) is not the field camera.
 bool Active();
 
@@ -33,4 +33,4 @@ bool Active();
 // fishing; returns out.active.
 bool Frame(const PadIn& in, int n, std::vector<V3>& samples, PadOut& out);
 
-}  // namespace OpucFishing
+}  // namespace OpuaFishing

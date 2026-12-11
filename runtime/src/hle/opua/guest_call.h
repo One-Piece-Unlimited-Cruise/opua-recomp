@@ -1,4 +1,4 @@
-// Calling guest (translated) functions from OPUC native code with arguments.
+// Calling guest (translated) functions from OPUA native code with arguments.
 //
 // A native hook runs inside a guest call: `ctx` is the caller's register file and r1 its stack. GuestCall copies
 // that context, loads r3.. with the arguments and calls the guest address through the dispatcher, so the callee
@@ -14,7 +14,7 @@
 #include <initializer_list>
 #include <string_view>
 
-namespace OpucGuest {
+namespace OpuaGuest {
 
 // Room left between the caller's r1 and the callee's frame: a hooked function may have stored into its own red
 // zone before the native ran, and scratch data (strings) may sit in this gap (ScratchBelow).
@@ -76,4 +76,4 @@ inline std::u16string ReadWide(uint32_t at, uint32_t maxChars = 256) {
     return s;
 }
 
-} // namespace OpucGuest
+} // namespace OpuaGuest

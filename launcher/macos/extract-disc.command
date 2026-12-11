@@ -44,13 +44,13 @@ done
 assets_dir=$(mkdir -p "$assets_dir" && cd "$assets_dir" && pwd)
 
 # The disc's game id selects the release, so an existing extraction is only reused for the same one.
-printf 'OPUCBUILD:STEP:validate-disc Checking the selected disc image\n'
+printf 'OPUABUILD:STEP:validate-disc Checking the selected disc image\n'
 disc_info=$("$nodtool" info "$game") || fail 'nodtool could not read the disc image'
 game_id=$(awk '/^Game ID: / { print $3; exit }' <<<"$disc_info")
 [[ -n "$game_id" ]] || fail 'nodtool did not report the disc game ID'
-project=$(opuc_project_for_game "$workspace" "$game_id") ||
+project=$(opua_project_for_game "$workspace" "$game_id") ||
     fail "this disc is $game_id; only the NTSC-U release of One Piece Unlimited Adventure (RIPEAF) is supported"
-expected_dol_sha256=$(opuc_project_pin "$project" dol)
+expected_dol_sha256=$(opua_project_pin "$project" dol)
 [[ -n "$expected_dol_sha256" ]] || fail "$project does not pin the clean $game_id main.dol digest"
 
 # Files every later step needs, relative to the DATA root.
@@ -62,14 +62,14 @@ data_manifest() { (cd "$1" && find . -type f -print0 | LC_ALL=C sort -z | xargs 
 if [[ -d "$assets_dir/DATA/files" && -f "$assets_dir/.data-manifest" && -f "$assets_dir/main.dol" ]] && \
    [[ $(sha256 "$assets_dir/main.dol") == "$expected_dol_sha256" ]] && \
    [[ "$(data_manifest "$assets_dir/DATA")" == "$(cat "$assets_dir/.data-manifest")" ]]; then
-    printf 'OPUCBUILD:STEP:disc-ready Reusing the verified extracted game files\n'
+    printf 'OPUABUILD:STEP:disc-ready Reusing the verified extracted game files\n'
     exit 0
 fi
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/opua-recomp-disc.XXXXXX")
 cleanup() { rm -rf "$scratch"; }
 trap cleanup EXIT
 
-printf 'OPUCBUILD:STEP:extract-disc Extracting the user-owned disc image\n'
+printf 'OPUABUILD:STEP:extract-disc Extracting the user-owned disc image\n'
 "$nodtool" extract "$game" "$scratch/extracted"
 
 dol=$(find "$scratch/extracted" -type f -path '*/sys/main.dol' -print -quit)
@@ -104,4 +104,4 @@ mv "$stage/main.dol" "$assets_dir/main.dol"
 rmdir "$stage"
 rm -rf "$backup"
 
-printf 'OPUCBUILD:STEP:disc-ready Verified and extracted the clean %s game files\n' "$game_id"
+printf 'OPUABUILD:STEP:disc-ready Verified and extracted the clean %s game files\n' "$game_id"

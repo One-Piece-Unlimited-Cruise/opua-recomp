@@ -26,8 +26,8 @@ Entry NextTranslation(uint32_t address);
         return entry;                                                                              \
     }())
 
-// OPUC: a guest function the MKWii runtime called that has no OPUC counterpart yet (tools/rebind-runtime.mjs).
-#define OPUC_TODO_MKW_GUEST_FUNC(mkw)                                                                  (*[] {                                                                                                 static const ::GuestFunctions::Entry entry =                                                           ::GuestFunctions::BaseTranslation(::OpucTodo::Address<0x##mkw##u>());                          return entry;                                                                                  }())
+// OPUA: a guest function the MKWii runtime called that has no OPUA counterpart yet (tools/rebind-runtime.mjs).
+#define OPUA_TODO_MKW_GUEST_FUNC(mkw)                                                                  (*[] {                                                                                                 static const ::GuestFunctions::Entry entry =                                                           ::GuestFunctions::BaseTranslation(::OpuaTodo::Address<0x##mkw##u>());                          return entry;                                                                                  }())
 
 #define MKW_GUEST_NEXT(pal)                                                                        \
     (*[] {                                                                                         \

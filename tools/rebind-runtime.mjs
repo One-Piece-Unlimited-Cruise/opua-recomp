@@ -1,4 +1,4 @@
-// Re-points the vendored upstream runtime (written for Mario Kart Wii PAL) at OPUC addresses.
+// Re-points the vendored upstream runtime (written for Mario Kart Wii PAL) at OPUA addresses.
 //
 // The upstream runtime names guest code by MKWii PAL address in five forms:
 //   PPC_NATIVE_OVERRIDE[_VOID](ADDR, sym, ...)    HLE replacement, read by the translator (skips ADDR)
@@ -6,14 +6,14 @@
 //   MKW_GUEST_FUNC(ADDR)                           native code calling translated guest code
 //   MKW_GADDR(ADDR) / MKW_GADDR_CT(ADDR)           guest function or data address used by HLE code
 // For each address this tool looks up the MKWii symbol (projects/mkwii-reference/MAP.txt), normalizes it to the
-// RVL SDK spelling and looks that up in the OPUC map (projects/<project>/MAP.txt).
+// RVL SDK spelling and looks that up in the OPUA map (projects/<project>/MAP.txt).
 //   mapped     -> the address is replaced and a /*mkw:ADDR*/ marker is left behind (re-runs skip marked sites)
-//   unmapped registration -> OPUC_UNBOUND(MACRO, ADDR, ...) which compiles to nothing, so the translated SDK
-//                            code at OPUC's address runs instead (GX falls back to the FIFO path)
-//   unmapped address use  -> OPUC_TODO(MACRO, ADDR) (fatal at run time when reached, listed in the report)
-// Re-running after the OPUC map or the overrides improve resolves OPUC_TODO / OPUC_UNBOUND sites back into the
+//   unmapped registration -> OPUA_UNBOUND(MACRO, ADDR, ...) which compiles to nothing, so the translated SDK
+//                            code at OPUA's address runs instead (GX falls back to the FIFO path)
+//   unmapped address use  -> OPUA_TODO(MACRO, ADDR) (fatal at run time when reached, listed in the report)
+// Re-running after the OPUA map or the overrides improve resolves OPUA_TODO / OPUA_UNBOUND sites back into the
 // original macro, so the vendored runtime can be rebound incrementally.
-// Overrides: projects/<project>/rebind_overrides.tsv ("MKWADDR<TAB>OPUCADDR|unbound<TAB>note") wins over name matching.
+// Overrides: projects/<project>/rebind_overrides.tsv ("MKWADDR<TAB>OPUAADDR|unbound<TAB>note") wins over name matching.
 // The report (projects/<project>/rebind_report.md) groups TODO and unbound rows per SDK library, one worker batch each.
 //
 // usage: node rebind-runtime.mjs <Recomp root> [--project opua] [--dry-run]
@@ -22,7 +22,7 @@ import path from 'node:path';
 
 const argv = process.argv.slice(2);
 const opt = k => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : undefined; };
-const project = opt('--project') ?? process.env.OPUC_PROJECT ?? 'opua';
+const project = opt('--project') ?? process.env.OPUA_PROJECT ?? 'opua';
 const root = path.resolve(argv.find((a, i) => !a.startsWith('--') && argv[i - 1] !== '--project') ?? '.');
 const dry = argv.includes('--dry-run');
 const proj = `projects/${project}`;
@@ -40,11 +40,11 @@ const mkw = new Map();
 for (const l of rd('projects/mkwii-reference/MAP.txt').split('\n')) {
   const [a, n] = l.trim().split(/\s+/); if (a && n && !n.startsWith('0x')) mkw.set(a.toUpperCase(), n);
 }
-const opuc = new Map();
+const opua = new Map();
 for (const l of rd(`${proj}/MAP.txt`).split('\n')) {
   const [a, n] = l.trim().split(/\s+/); if (!a || !n || a.startsWith('#') || n.startsWith('0x')) continue;
   let k = n; if (k.startsWith('g_')) k = norm(k.slice(2).replace(/__/g, '::').replace(/^::/, '__'));
-  if (!opuc.has(k)) opuc.set(k, a.toUpperCase());
+  if (!opua.has(k)) opua.set(k, a.toUpperCase());
 }
 const overrides = new Map();
 const ovPath = path.join(root, proj, 'rebind_overrides.tsv');
@@ -56,30 +56,30 @@ const resolve = a => {
   if (overrides.has(a)) { const t = overrides.get(a); return t === 'unbound' ? { addr: null, name: mkw.get(a) ?? '', how: 'override' } : { addr: t.toUpperCase(), name: mkw.get(a) ?? '', how: 'override' }; }
   const name = mkw.get(a); if (!name) return { addr: null, name: '', how: 'no-mkw-symbol' };
   if (/_(switch|caseD)/.test(name)) return { addr: null, name, how: 'mkw-jump-table-piece' };
-  const o = opuc.get(norm(name)); return o ? { addr: o, name, how: 'name' } : { addr: null, name, how: 'no-opuc-match' };
+  const o = opua.get(norm(name)); return o ? { addr: o, name, how: 'name' } : { addr: null, name, how: 'no-opua-match' };
 };
 
 const files = [];
 const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) { if (e.name !== 'third_party') walk(p); } else if (/\.(c|cc|cpp|h|hpp|inc)$/.test(e.name)) files.push(p); } };
 for (const d of ['runtime/src', 'runtime/include', 'runtime/game']) walk(path.join(root, d));
-// runtime/src/hle/opuc/ holds OPUC-native HLE written against OPUC addresses: never rebind it.
-for (let i = files.length - 1; i >= 0; i--) if (/[\\/]hle[\\/]opuc[\\/]/.test(files[i])) files.splice(i, 1);
+// runtime/src/hle/opua/ holds OPUA-native HLE written against OPUA addresses: never rebind it.
+for (let i = files.length - 1; i >= 0; i--) if (/[\\/]hle[\\/]opua[\\/]/.test(files[i])) files.splice(i, 1);
 
 const report = { mapped: [], unbound: [], todo: [] };
 // Every site, in any of its four spellings, is normalized to (macro, 0x-prefix, MKWii address) and re-emitted from
 // the current map + overrides, so reruns converge:
-//   pristine   MACRO(ADDR            mapped   MACRO(OPUC /*mkw:ADDR*/
-//   unbound    OPUC_UNBOUND(MACRO, ADDR      todo     OPUC_TODO(MACRO, ADDR
+//   pristine   MACRO(ADDR            mapped   MACRO(OPUA /*mkw:ADDR*/
+//   unbound    OPUA_UNBOUND(MACRO, ADDR      todo     OPUA_TODO(MACRO, ADDR
 const REG = 'PPC_NATIVE_OVERRIDE(?:_VOID)?|REGISTER_NATIVE_(?:FUNCTION(?:_AS)?|WRAPPER_AS|REPLACEMENT_AS)';
 const USE = 'MKW_GUEST_FUNC|MKW_GADDR_CT|MKW_GADDR';
 const H = '[0-9A-Fa-f]{8}';
 const site = new RegExp(
-  `OPUC_UNBOUND[(](${REG}), ((?:0x)?)(${H})` +                       // 1 macro, 2 zx, 3 mkw
-  `|OPUC_TODO[(](${USE}), (${H})` +                                 // 4 macro, 5 mkw
+  `OPUA_UNBOUND[(](${REG}), ((?:0x)?)(${H})` +                       // 1 macro, 2 zx, 3 mkw
+  `|OPUA_TODO[(](${USE}), (${H})` +                                 // 4 macro, 5 mkw
   `|(?<![A-Za-z_])(${REG}|${USE})([ ]*[(][ ]*)((?:0x)?)(${H})(?: /[*]mkw:(${H})[*]/)?`, // 6 macro, 7 open, 8 zx, 9 addr, 10 mkw
   'g');
 const isReg = m => /^(PPC_NATIVE_OVERRIDE|REGISTER_NATIVE_)/.test(m);
-const boundOpuc = new Map(); // OPUC address -> first registration site (a guest address can only have one native)
+const boundOpua = new Map(); // OPUA address -> first registration site (a guest address can only have one native)
 files.sort();
 let changedFiles = 0;
 for (const f of files) {
@@ -95,20 +95,20 @@ for (const f of files) {
       mkwAddr = mkwAddr.toUpperCase();
       const res = resolve(mkwAddr);
       if (res.addr && isReg(macro)) {
-        const prev = boundOpuc.get(res.addr);
+        const prev = boundOpua.get(res.addr);
         if (prev && prev !== rel + ':' + mkwAddr) {
           report.unbound.push({ mkw: mkwAddr, name: res.name, macro, file: rel, why: `duplicate of ${prev} at ${res.addr}` });
-          return `OPUC_UNBOUND(${macro}, ${zx}${mkwAddr}`;
+          return `OPUA_UNBOUND(${macro}, ${zx}${mkwAddr}`;
         }
-        boundOpuc.set(res.addr, rel + ':' + mkwAddr);
+        boundOpua.set(res.addr, rel + ':' + mkwAddr);
       }
       if (res.addr) {
-        report.mapped.push({ mkw: mkwAddr, opuc: res.addr, name: res.name, macro, file: rel, how: res.how });
+        report.mapped.push({ mkw: mkwAddr, opua: res.addr, name: res.name, macro, file: rel, how: res.how });
         return `${macro}(${zx}${res.addr} /*mkw:${mkwAddr}*/`;
       }
-      if (isReg(macro)) { report.unbound.push({ mkw: mkwAddr, name: res.name, macro, file: rel, why: res.how }); return `OPUC_UNBOUND(${macro}, ${zx}${mkwAddr}`; }
+      if (isReg(macro)) { report.unbound.push({ mkw: mkwAddr, name: res.name, macro, file: rel, why: res.how }); return `OPUA_UNBOUND(${macro}, ${zx}${mkwAddr}`; }
       report.todo.push({ mkw: mkwAddr, name: res.name, macro, file: rel, why: res.how });
-      return `OPUC_TODO(${macro}, ${mkwAddr}`;
+      return `OPUA_TODO(${macro}, ${mkwAddr}`;
     });
   }).join('\n');
   if (src !== orig) { changedFiles++; if (!dry) fs.writeFileSync(f, src); }
@@ -138,7 +138,7 @@ const tbl = rows => ['| MKWii | symbol | macro | file | why |', '|---|---|---|--
 const lines = [`# ${project} runtime rebind report`, '', `Generated by \`tools/rebind-runtime.mjs --project ${project}\`. Upstream MKWii PAL address -> ${project} address.`, '',
   `- mapped sites: ${report.mapped.length} (${uniq(report.mapped, x => x.mkw).length} distinct addresses)`,
   `- unbound registrations (translated SDK code runs instead): ${report.unbound.length}`,
-  `- TODO address uses (OPUC_TODO, fatal when reached): ${report.todo.length} (${uniq(report.todo, x => x.mkw).length} distinct)`, '',
+  `- TODO address uses (OPUA_TODO, fatal when reached): ${report.todo.length} (${uniq(report.todo, x => x.mkw).length} distinct)`, '',
   '## Open rows per library', '', 'One worker rebind batch per library. Resolve a row with a `rebind_overrides.tsv` line that cites the game\'s instruction.', '',
   '| library | TODO (distinct) | unbound |', '|---|---|---|',
   ...libOrder.filter(l => libCount.get(l).todo.size || libCount.get(l).unbound).map(l => `| ${l} | ${libCount.get(l).todo.size} | ${libCount.get(l).unbound} |`), '',
@@ -146,7 +146,7 @@ const lines = [`# ${project} runtime rebind report`, '', `Generated by \`tools/r
   ...byLib(todoRows).flatMap(([l, rows]) => [`### ${l} (${new Set(rows.map(r => r.mkw)).size})`, '', ...tbl(rows), '']),
   '## Unbound registrations', '',
   ...byLib(report.unbound).flatMap(([l, rows]) => [`### ${l} (${rows.length})`, '', ...tbl(rows), '']),
-  '## Mapped', '', '| MKWii | OPUC | symbol | how |', '|---|---|---|---|',
-  ...uniq(report.mapped, x => x.mkw).sort((a, b) => a.opuc.localeCompare(b.opuc)).map(x => `| ${x.mkw} | ${x.opuc} | ${x.name} | ${x.how} |`), ''];
+  '## Mapped', '', '| MKWii | OPUA | symbol | how |', '|---|---|---|---|',
+  ...uniq(report.mapped, x => x.mkw).sort((a, b) => a.opua.localeCompare(b.opua)).map(x => `| ${x.mkw} | ${x.opua} | ${x.name} | ${x.how} |`), ''];
 if (!dry) fs.writeFileSync(path.join(root, proj, 'rebind_report.md'), lines.join('\n'));
 console.log(JSON.stringify({ project, files: files.length, changedFiles, mapped: report.mapped.length, mappedDistinct: uniq(report.mapped, x => x.mkw).length, unbound: report.unbound.length, todo: report.todo.length, todoDistinct: uniq(report.todo, x => x.mkw).length, dry }));

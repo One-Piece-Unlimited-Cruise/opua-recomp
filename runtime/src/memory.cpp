@@ -441,10 +441,10 @@ Memory::AccessViolation::AccessViolation(uint32_t address, size_t length, std::s
           oss << "Memory access violation at 0x" << std::hex << std::uppercase << address
               << " (+0x" << length << ") :: " << reason;
           if ((address & 0xFF000000u) == 0xF0000000u) {
-              // OPUC_TODO poison (guest_abi/guest_region.h): an unported MKWii guest address.
-              oss << " :: OPUC_TODO poison = unported MKWii 0x" << (0x80000000u | (address & 0x00FFFFFFu))
+              // OPUA_TODO poison (guest_abi/guest_region.h): an unported MKWii guest address.
+              oss << " :: OPUA_TODO poison = unported MKWii 0x" << (0x80000000u | (address & 0x00FFFFFFu))
                   << " (see projects/opua/rebind_report.md)";
-              std::fprintf(stderr, "[opuc] FATAL: %s\n", oss.str().c_str());
+              std::fprintf(stderr, "[opua] FATAL: %s\n", oss.str().c_str());
           }
           return oss.str();
       }()),

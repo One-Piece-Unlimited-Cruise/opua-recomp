@@ -12,7 +12,7 @@
 #include <cmath>
 #include <vector>
 
-namespace OpucFishing {
+namespace OpuaFishing {
 
 struct V3 { float x = 0, y = 0, z = 0; };
 inline constexpr V3 kRest{0.f, -1.f, 0.f};
@@ -165,7 +165,7 @@ inline double CastSpeed(double power, double cp, double base = 5) {
     if (power < 12) return 0;
     return cp * ((0.5 + 1.4286 * std::max(0.0, 50 - cp) / 100) * (power - 12) / 15) + base;
 }
-// The lure flight as the UC2 recompilation traced it (OPUC_TRACE_FISHING, Fst 11995, rod power 75, speeds 43-77; vault
+// The lure flight as the UC2 recompilation traced it (OPUA_TRACE_FISHING, Fst 11995, rod power 75, speeds 43-77; vault
 // entities/gathering.md §1l): launched at the cast speed at 45 deg from 2.635 above the feet, each frame the lure
 // moves by its velocity, then the horizontal speed loses 10 / 60^2 and the vertical 49 / 60^2 (constant, no drag
 // factor); it lands when it falls to dy (the water below the feet). Every landing matched within 0.35 m. The Play
@@ -182,4 +182,4 @@ inline double FlightDistance(double speed, double dy) {
     return std::hypot(x, y);
 }
 
-}  // namespace OpucFishing
+}  // namespace OpuaFishing

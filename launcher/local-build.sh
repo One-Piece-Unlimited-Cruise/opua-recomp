@@ -14,7 +14,7 @@ set -euo pipefail
 log_step() {
     # $1 = machine-readable step id (BuildStepIds in OpuaRecomp.Setup.Common/InstallProgress.cs),
     # $2 = human sentence for the terminal.
-    printf 'OPUCBUILD:STEP:%s %s\n' "$1" "$2"
+    printf 'OPUABUILD:STEP:%s %s\n' "$1" "$2"
 }
 
 fail() {
@@ -31,7 +31,7 @@ require_command() {
 }
 
 sha256_of() {
-    opuc_sha256 "$1"
+    opua_sha256 "$1"
 }
 
 # ---------------------------------------------------------------------------
@@ -66,7 +66,7 @@ Usage: local-build.sh --output-dir DIR [options]
   --workspace DIR                 Repository root (default: this script's parent directory)
   --output-dir DIR                Where the built game is published (required)
   --icon-dir DIR                  Product icon directory written by the setup (opua_recomp.png/.ico/.rc);
-                                  passed to CMake as OPUC_ICON_DIR and copied beside the game
+                                  passed to CMake as OPUA_ICON_DIR and copied beside the game
   --force-clean-build             Discard every translation/build cache first
   --parallel N                    Pin translator threads, translated-shard job pool, and Ninja parallelism to N
   --cc PATH / --cxx PATH          C/C++ compiler (default: clang/clang++ on PATH)
@@ -162,7 +162,7 @@ if [[ -n "$native_prebuilt_dir" ]]; then
     assert_file "$native_prebuilt_dir/provenance.json" "Native prebuilt provenance"
     native_prebuilt_dir=$(cd "$native_prebuilt_dir" && pwd)
     assert_file "$aurora_dir/CMakeLists.txt" "Aurora source tree"
-    aurora_fingerprint=$(opuc_fingerprint_tree "$aurora_dir" extern build)
+    aurora_fingerprint=$(opua_fingerprint_tree "$aurora_dir" extern build)
     "$cmake_bin" "-DAURORA_FINGERPRINT=$aurora_fingerprint" "-DPROVENANCE_FILE=$native_prebuilt_dir/provenance.json" \
         -P "$script_dir/../runtime/cmake/AuroraFingerprint.cmake"
 fi
@@ -179,7 +179,7 @@ if [[ "$x86_cpu_profile" == "auto" ]]; then
     x86_cpu_profile=v3
     if [[ "$(uname -m)" == "x86_64" ]] && ! host_supports_x86_64_v3; then
         x86_cpu_profile=v2
-        echo "OPUCBUILD: This CPU does not support x86-64-v3; building for x86-64-v2"
+        echo "OPUABUILD: This CPU does not support x86-64-v3; building for x86-64-v2"
     fi
 fi
 
@@ -197,8 +197,8 @@ product=opua-recomp
 assert_file "$assets/main.dol" "Extracted main.dol (run the setup with --game <your disc image> first)"
 assert_file "$aurora_dir/CMakeLists.txt" "Aurora source tree"
 # The translation project is the one pinned to the extracted main.dol.
-source_project=$(opuc_resolve_project "$workspace" "$assets") || fail "the extracted game cannot be translated"
-entry_point=$(opuc_project_entry_point "$source_project")
+source_project=$(opua_resolve_project "$workspace" "$assets") || fail "the extracted game cannot be translated"
+entry_point=$(opua_project_entry_point "$source_project")
 [[ -n "$entry_point" ]] || fail "Could not find a translation entry point in $source_project"
 
 # The AppImage bundles Clang, but Linux startup objects and the C/C++ link runtimes
@@ -271,14 +271,14 @@ fi
 # ---------------------------------------------------------------------------
 
 if (( force_clean_build )); then
-    echo "OPUCBUILD: A clean build was requested; discarding every translation and build cache"
+    echo "OPUABUILD: A clean build was requested; discarding every translation and build cache"
     rm -rf "$generated" "$build"
 fi
 
 translator_identity_input=${translator_bin:-$(dirname "$translator_dll")}
-translation_fingerprint=$(opuc_translation_identity "$workspace" "$translator_identity_input" "$script_dir/local-build.sh")
+translation_fingerprint=$(opua_translation_identity "$workspace" "$translator_identity_input" "$script_dir/local-build.sh")
 reuse_translation=0
-if [[ "$(opuc_read_identity "$translation_provenance" TranslationFingerprint)" == "$translation_fingerprint" \
+if [[ "$(opua_read_identity "$translation_provenance" TranslationFingerprint)" == "$translation_fingerprint" \
       && -f "$metadata" && -f "$sources_bundle" ]]; then
     reuse_translation=1
 fi
@@ -286,7 +286,7 @@ fi
 mkdir -p "$generated"
 # The checkout's recomp.yml points at data/extract (the developer layout); the build translates
 # a copy that names Assets/main.dol.
-project=$(opuc_write_build_project "$workspace" "$source_project") || fail "could not prepare the translation project"
+project=$(opua_write_build_project "$workspace" "$source_project") || fail "could not prepare the translation project"
 
 if (( reuse_translation )); then
     log_step reuse-translation "Reusing the completed translation"
@@ -299,7 +299,7 @@ else
         --production-source-bundle "$sources_bundle" \
         --no-function-files --prune-stale --threads "$translator_threads"
 
-    opuc_write_identity "$translation_provenance" TranslationFingerprint "$translation_fingerprint"
+    opua_write_identity "$translation_provenance" TranslationFingerprint "$translation_fingerprint"
 fi
 
 log_step generate-data-init "Generating local game data initialization"
@@ -338,17 +338,17 @@ if [[ -f "$build/CMakeCache.txt" ]]; then
     fi
 fi
 # The AppImage keeps tool paths stable across updates, so a changed compiler is only visible here.
-toolchain_fingerprint=$(opuc_toolchain_identity "$workspace" "$cc_bin" "$cxx_bin" "$cmake_bin" "$ninja_bin")
+toolchain_fingerprint=$(opua_toolchain_identity "$workspace" "$cc_bin" "$cxx_bin" "$cmake_bin" "$ninja_bin")
 if [[ "$keep_native_build" -eq 1 && \
-      "$(opuc_read_identity "$toolchain_provenance" ToolchainFingerprint)" != "$toolchain_fingerprint" ]]; then
+      "$(opua_read_identity "$toolchain_provenance" ToolchainFingerprint)" != "$toolchain_fingerprint" ]]; then
     keep_native_build=0
     stale_reason=" (the toolchain or a pinned dependency changed)"
 fi
 if [[ -d "$build" && "$keep_native_build" -eq 0 ]]; then
-    echo "OPUCBUILD: The native build cache does not belong to this workspace path or toolchain; rebuilding from scratch$stale_reason"
+    echo "OPUABUILD: The native build cache does not belong to this workspace path or toolchain; rebuilding from scratch$stale_reason"
     rm -rf "$build"
 elif [[ "$keep_native_build" -eq 1 ]]; then
-    echo "OPUCBUILD: Reusing the incremental native build directory"
+    echo "OPUABUILD: Reusing the incremental native build directory"
 fi
 
 configure_args=(-S "$workspace/runtime" -B "$build" -G Ninja
@@ -360,7 +360,7 @@ configure_args=(-S "$workspace/runtime" -B "$build" -G Ninja
     -DMKW_SETUP_VERSION="$setup_version"
     -DMKW_X86_CPU_PROFILE="$x86_cpu_profile")
 if [[ -n "$icon_dir" ]]; then
-    configure_args+=(-DOPUC_ICON_DIR="$icon_dir")
+    configure_args+=(-DOPUA_ICON_DIR="$icon_dir")
 fi
 # CMAKE_AR/RANLIB/LINKER/ASM_COMPILER do not inherit the stability of a symlinked --cc (the AppImage's
 # clang is a symlink to its multicall bin/llvm; older AppImages pointed it at their ephemeral mount):
@@ -394,7 +394,7 @@ fi
 
 log_step configure-native "Configuring the native toolchain"
 "$cmake_bin" "${configure_args[@]}"
-opuc_write_identity "$toolchain_provenance" ToolchainFingerprint "$toolchain_fingerprint"
+opua_write_identity "$toolchain_provenance" ToolchainFingerprint "$toolchain_fingerprint"
 
 log_step compile "Compiling the game locally"
 "$cmake_bin" --build "$build" --target opua_recomp --parallel "$global_jobs"
@@ -426,4 +426,4 @@ cat > "$output_dir/local-build.json" <<JSON
 }
 JSON
 
-echo "OPUCBUILD:OUTPUT=$output_dir"
+echo "OPUABUILD:OUTPUT=$output_dir"

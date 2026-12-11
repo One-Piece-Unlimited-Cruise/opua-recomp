@@ -12,7 +12,7 @@ param(
 
 # Produces launcher/dist/opua-recomp-setup.exe: the setup host with the game-code-free payload
 # (bundled translator, LLVM-MinGW, CMake, Ninja, nodtool, the runtime and aurora sources, the pinned
-# dependency sources and the precompiled aurora/runtime package) appended behind an OPUCPAY2 trailer.
+# dependency sources and the precompiled aurora/runtime package) appended behind an OPUAPAY2 trailer.
 # The payload is xz-compressed tar parts with repeated files stored once (PayloadArchive.cs).
 # The user's own disc is translated and compiled on their machine; nothing game-derived ships.
 # The host and the translator are Native AOT executables (their csproj files set PublishAot). The
@@ -22,10 +22,10 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3.0
 
-# The canonical configure flags, and the Assert-File/Assert-Directory/Get-OpucFileSha256
+# The canonical configure flags, and the Assert-File/Assert-Directory/Get-OpuaFileSha256
 # helpers shared with LocalBuild.ps1 and Prepare-NativePrebuilt.ps1.
 . (Join-Path $PSScriptRoot 'NativeBuildFlags.ps1')
-# Remove-OpucUnusedToolkitFiles / Remove-OpucUnusedDependencyFiles: what the staged payload leaves out.
+# Remove-OpuaUnusedToolkitFiles / Remove-OpuaUnusedDependencyFiles: what the staged payload leaves out.
 . (Join-Path $PSScriptRoot 'PayloadPruning.ps1')
 
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
@@ -49,7 +49,7 @@ $releaseProjects = @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'projects')
     Sort-Object Name)
 if ($releaseProjects.Count -eq 0) { throw 'No translation project defines a supported release.' }
 $supportedReleases = @(foreach ($releaseProject in $releaseProjects) {
-    $pins = Get-OpucProjectPins (Join-Path $releaseProject.FullName 'recomp.yml')
+    $pins = Get-OpuaProjectPins (Join-Path $releaseProject.FullName 'recomp.yml')
     [ordered]@{ GameId = $pins.GameId; DolSha256 = $pins.DolSha256 }
 })
 foreach ($key in @('GameId', 'DolSha256')) {
@@ -158,11 +158,11 @@ Assert-Directory $dependencySources 'Pinned offline dependency sources'
 # is rebuilt here rather than shipped. Without it every installation would fall
 # back to compiling aurora from source, which is what this package exists to
 # avoid - and a mismatched one would be an ABI hazard.
-$portableClangHash = Get-OpucFileSha256 (Join-Path $portableTools 'llvm-mingw\bin\clang-22.exe')
+$portableClangHash = Get-OpuaFileSha256 (Join-Path $portableTools 'llvm-mingw\bin\clang-22.exe')
 # The identity the runtime build compares against the package's runtime archive.
 function Get-RuntimeSourceFingerprint([string]$RuntimeDirectory) {
-    $arguments = @("-DMKW_RUNTIME_DIR=$(ConvertTo-OpucCMakePath $RuntimeDirectory)",
-        '-P', (ConvertTo-OpucCMakePath (Join-Path $RuntimeDirectory 'cmake\RuntimeFingerprint.cmake')))
+    $arguments = @("-DMKW_RUNTIME_DIR=$(ConvertTo-OpuaCMakePath $RuntimeDirectory)",
+        '-P', (ConvertTo-OpuaCMakePath (Join-Path $RuntimeDirectory 'cmake\RuntimeFingerprint.cmake')))
     $output = @(& (Join-Path $portableTools 'CMake\bin\cmake.exe') @arguments)
     if ($LASTEXITCODE -ne 0) { throw "Runtime fingerprinting failed with exit code $LASTEXITCODE." }
     $line = $output | Where-Object { "$_" -match '^runtime_fingerprint=[0-9a-f]{64}$' } | Select-Object -First 1
@@ -192,13 +192,13 @@ function Test-NativePrebuiltCurrent([string]$PackageDirectory) {
     $recordedStripped = $provenance.PSObject.Properties['RuntimeDllsDebugStripped']
     return ($provenance.CompilerSha256 -eq $portableClangHash) -and
            ($null -ne $recordedStripped) -and ($recordedStripped.Value -eq $true) -and
-           ($provenance.FlagFingerprint -eq (Get-OpucNativeFlagFingerprint)) -and
+           ($provenance.FlagFingerprint -eq (Get-OpuaNativeFlagFingerprint)) -and
            ($null -ne $recordedDawn) -and
-           ($recordedDawn.Value -eq (Get-OpucDawnRuntimeSha256 $dependencySources)) -and
+           ($recordedDawn.Value -eq (Get-OpuaDawnRuntimeSha256 $dependencySources)) -and
            ($null -ne $recordedAurora) -and
-           ($recordedAurora.Value -eq (Get-OpucAuroraSourceFingerprint $auroraSource)) -and
+           ($recordedAurora.Value -eq (Get-OpuaAuroraSourceFingerprint $auroraSource)) -and
            ($null -ne $recordedThirdParty) -and
-           ($recordedThirdParty.Value -eq (Get-OpucThirdPartySourceFingerprint (Join-Path $repoRoot 'runtime\third_party'))) -and
+           ($recordedThirdParty.Value -eq (Get-OpuaThirdPartySourceFingerprint (Join-Path $repoRoot 'runtime\third_party'))) -and
            ($null -ne $recordedRuntime) -and
            ($recordedRuntime.Value -eq (Get-RuntimeSourceFingerprint (Join-Path $repoRoot 'runtime')))
 }
@@ -250,8 +250,8 @@ $workspace = Join-Path $payloadRoot 'BuildWorkspace'
 Copy-Directory (Join-Path $portableTools 'llvm-mingw') (Join-Path $toolkit 'llvm-mingw')
 Copy-Directory (Join-Path $portableTools 'CMake') (Join-Path $toolkit 'CMake')
 Copy-Directory (Join-Path $portableTools 'Ninja') (Join-Path $toolkit 'Ninja')
-Remove-OpucUnusedToolkitFiles $toolkit
-Remove-OpucDebugSections $toolkit
+Remove-OpuaUnusedToolkitFiles $toolkit
+Remove-OpuaDebugSections $toolkit
 [IO.Directory]::CreateDirectory((Join-Path $toolkit 'Translator')) | Out-Null
 Copy-Item -LiteralPath $translator -Destination (Join-Path $toolkit 'Translator\Translator.Cli.exe')
 Copy-Item -LiteralPath $nodTool -Destination (Join-Path $toolkit 'nodtool.exe')
@@ -279,15 +279,15 @@ foreach ($releaseProject in $releaseProjects) {
     Copy-Directory $releaseProject.FullName $stagedProject
     # The repository project reads the developer's extracted disc; an installed workspace keeps
     # the user's main.dol at BuildWorkspace\Assets\main.dol (workspace_root stays ../..).
-    Set-OpucProjectDolPath (Join-Path $stagedProject 'recomp.yml') 'Assets/main.dol'
+    Set-OpuaProjectDolPath (Join-Path $stagedProject 'recomp.yml') 'Assets/main.dol'
 }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'LocalBuild.ps1') -Destination (Join-Path $workspace 'LocalBuild.ps1')
 # LocalBuild.ps1 dot-sources the canonical configure flags from this sibling.
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'NativeBuildFlags.ps1') -Destination (Join-Path $workspace 'NativeBuildFlags.ps1')
 [IO.Directory]::CreateDirectory((Join-Path $workspace 'Dependencies')) | Out-Null
 foreach ($name in $requiredDependencies) { Copy-Directory (Join-Path $dependencySources $name) (Join-Path $workspace "Dependencies\$name") }
-Remove-OpucUnusedDependencyFiles (Join-Path $workspace 'Dependencies')
-Remove-OpucDependencySources (Join-Path $workspace 'Dependencies')
+Remove-OpuaUnusedDependencyFiles (Join-Path $workspace 'Dependencies')
+Remove-OpuaDependencySources (Join-Path $workspace 'Dependencies')
 
 # The translation identity covers the runtime's native registrations through this index (see
 # ToolkitFingerprint), so it is extracted from exactly the staged runtime sources.
@@ -312,7 +312,7 @@ param([string]$Workspace, [string]$Toolkit)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3.0
 . (Join-Path $Workspace 'NativeBuildFlags.ps1')
-$package = Resolve-OpucNativePrebuiltDirectory (Join-Path $Workspace 'Dependencies') `
+$package = Resolve-OpuaNativePrebuiltDirectory (Join-Path $Workspace 'Dependencies') `
     (Join-Path $Toolkit 'llvm-mingw\bin') (Join-Path $Workspace 'third_party\aurora') (Join-Path $Workspace 'runtime\third_party')
 if (-not $package) { exit 3 }
 '@ | Set-Content -LiteralPath $prebuiltGate -Encoding UTF8
@@ -337,11 +337,11 @@ foreach ($cpuProfile in @('v3', 'v2')) {
         Out-Host
     $traces.Add($trace)
 }
-Remove-OpucUntracedToolkitFiles $toolkit $traces.ToArray()
+Remove-OpuaUntracedToolkitFiles $toolkit $traces.ToArray()
 foreach ($cpuProfile in @('v3', 'v2')) {
     & (Join-Path $PSScriptRoot 'Test-PayloadBuild.ps1') -PayloadRoot $payloadRoot `
         -StageDirectory (Join-Path $payloadBuilds "gate-$cpuProfile") -X86CpuProfile $cpuProfile | Out-Host
-    Assert-OpucSameBuildConfiguration (Join-Path $payloadBuilds "trace-$cpuProfile") (Join-Path $payloadBuilds "gate-$cpuProfile")
+    Assert-OpuaSameBuildConfiguration (Join-Path $payloadBuilds "trace-$cpuProfile") (Join-Path $payloadBuilds "gate-$cpuProfile")
 }
 Remove-Item -LiteralPath $payloadBuilds -Recurse -Force
 
@@ -444,7 +444,7 @@ try {
     $length = $outputStream.Position - $offset
     $writer = [IO.BinaryWriter]::new($outputStream, [Text.Encoding]::ASCII, $true)
     try {
-        $writer.Write([Text.Encoding]::ASCII.GetBytes('OPUCPAY2'))
+        $writer.Write([Text.Encoding]::ASCII.GetBytes('OPUAPAY2'))
         $writer.Write([Int64]$offset)
         $writer.Write([Int64]$length)
     } finally { $writer.Dispose() }
@@ -457,4 +457,4 @@ if ($LASTEXITCODE -ne 0) { throw "The finished setup does not reproduce its payl
 
 $setupItem = Get-Item -LiteralPath $outputSetup
 Write-Host ("{0}: {1} MiB; SHA-256 {2}" -f $setupItem.Name,
-    [math]::Round($setupItem.Length / 1MB, 1), (Get-OpucFileSha256 $outputSetup))
+    [math]::Round($setupItem.Length / 1MB, 1), (Get-OpuaFileSha256 $outputSetup))

@@ -125,8 +125,8 @@ Invoke-Checked $dotnet @($translator, 'emit-build-shards', '--project', $manifes
 $nativeBuild = Join-Path $stage 'native-build'
 $oldPath = $env:PATH
 try {
-    $env:PATH = Get-OpucToolchainPath $portableTools
-    $configure = Get-OpucNativeConfigureArguments -SourceDirectory (Join-Path $stage 'runtime') -BuildDirectory $nativeBuild `
+    $env:PATH = Get-OpuaToolchainPath $portableTools
+    $configure = Get-OpuaNativeConfigureArguments -SourceDirectory (Join-Path $stage 'runtime') -BuildDirectory $nativeBuild `
         -Ninja $ninja -CCompiler (Join-Path $compilerBin 'x86_64-w64-mingw32-clang.exe') `
         -CxxCompiler (Join-Path $compilerBin 'x86_64-w64-mingw32-clang++.exe') `
         -ResourceCompiler (Join-Path $compilerBin 'x86_64-w64-mingw32-windres.exe') `

@@ -13,8 +13,8 @@ set(CMAKE_OSX_ARCHITECTURES x86_64 CACHE STRING
 if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin" AND NOT DEFINED CMAKE_CROSSCOMPILING_EMULATOR
    AND NOT DEFINED ENV{CMAKE_CROSSCOMPILING_EMULATOR})
     execute_process(COMMAND /usr/bin/arch -x86_64 /usr/bin/true
-        RESULT_VARIABLE _opuc_can_run_x86_64 OUTPUT_QUIET ERROR_QUIET)
-    if(_opuc_can_run_x86_64 EQUAL 0)
+        RESULT_VARIABLE _opua_can_run_x86_64 OUTPUT_QUIET ERROR_QUIET)
+    if(_opua_can_run_x86_64 EQUAL 0)
         set(CMAKE_CROSSCOMPILING_EMULATOR /usr/bin/arch -x86_64)
     endif()
 endif()

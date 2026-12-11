@@ -27,10 +27,10 @@ prompt works too. Cloud routines cannot reach Ghidra, Dolphin or the disc dump, 
 | `node programs/Recomp/tools/status.mjs` | metrics block in STATUS.md (map, rebind, translate, compile, last run) |
 | `powershell -File programs/Recomp/tools/build.ps1 [-Stage map|rebind|translate|configure|compile]` | pipeline; logs in `build/logs/` |
 | `powershell -File programs/Recomp/tools/run.ps1 -Seconds 20 [-Headless]` | bounded run; `build/logs/run.log` |
-| `node programs/Recomp/tools/check-bindings.mjs [--list]` | every HLE binding sits on a function start whose OPUC name matches the MKWii symbol, or on a cited override; no address bound twice |
+| `node programs/Recomp/tools/check-bindings.mjs [--list]` | every HLE binding sits on a function start whose OPUA name matches the MKWii symbol, or on a cited override; no address bound twice |
 
-A crash naming a guest address `0xF0xxxxxx` is an `OPUC_TODO` poison: the runtime used an MKWii address
-`0x80xxxxxx` that has no OPUC counterpart yet (`projects/opua/rebind_report.md`).
+A crash naming a guest address `0xF0xxxxxx` is an `OPUA_TODO` poison: the runtime used an MKWii address
+`0x80xxxxxx` that has no OPUA counterpart yet (`projects/opua/rebind_report.md`).
 
 ## Iteration
 
@@ -46,8 +46,8 @@ A crash naming a guest address `0xF0xxxxxx` is an `OPUC_TODO` poison: the runtim
    disagree, run the same moment in Dolphin (`programs/DolphinHarness`) and compare RAM.
 5. **Fix the cause in the right layer**, never in `generated/`:
    - wrong/missing function start → `projects/opua/MAP.txt` inputs (Ghidra export, `sdk_names.tsv`)
-   - MKWii address with no OPUC match → `projects/opua/rebind_overrides.tsv` + `build.ps1 -Stage rebind`
-   - OPUC-specific SDK/engine behaviour → OPUC HLE in `runtime/src/hle/opuc/`
+   - MKWii address with no OPUA match → `projects/opua/rebind_overrides.tsv` + `build.ps1 -Stage rebind`
+   - OPUA-specific SDK/engine behaviour → OPUA HLE in `runtime/src/hle/opua/`
    - wrong lifted instruction → translator + a translator test
 6. **Prove it.** Rerun the failing check; it passes now. After any rebind change, `check-bindings.mjs` must exit 0. Mark the ledger point done with the command and result,
    then spawn `opua-verifier` with the id.
@@ -66,7 +66,7 @@ Hand `opua-recomp` agents work that does not touch the same files:
   the game's SDK functions in Ghidra (project `opua`); output rows for `projects/opua/rebind_overrides.tsv`.
 - **SDK naming batch**: name ambiguous Dolphin matches (`projects/opua/dsy_matches.txt`) in one SDK library
   range; output rows for `projects/opua/sdk_names.tsv`.
-- **HLE module**: port one UC2 engine module in `runtime/src/hle/opuc/` to OPUA (or prove OPUA lacks it), behind a
+- **HLE module**: port one UC2 engine module in `runtime/src/hle/opua/` to OPUA (or prove OPUA lacks it), behind a
   switch.
 
 Only the main session edits STATUS.md, runs the full build and merges worker output.

@@ -825,8 +825,8 @@ void WriteCrashArtifacts(std::string_view reason, std::string_view extraDetails,
               << " not translated (missing function)" << std::dec << std::endl;
     RT_LOG(RT_TAG_RUNTIME) << "Caller LR = 0x" << std::hex << (cpu ? cpu->lr : 0u)
               << std::dec << std::endl;
-    if (::OpucTodo::IsPoison(target)) {
-        std::fprintf(stderr, "[opuc] FATAL: call through OPUC_TODO poison 0x%08X = unported MKWii function 0x%08X "
+    if (::OpuaTodo::IsPoison(target)) {
+        std::fprintf(stderr, "[opua] FATAL: call through OPUA_TODO poison 0x%08X = unported MKWii function 0x%08X "
                              "(see projects/opua/rebind_report.md)\n",
                      target, 0x80000000u | (target & 0x00FFFFFFu));
     }
@@ -1358,7 +1358,7 @@ int RuntimeMain(int argc, char** argv) {
                                             "'; the game runtime only accepts --headless, everything else goes through Config.toml.");
             }
         }
-        // OPUC: --headless runs without window, sound or dialogs on its own (upstream required an MKWii boot race).
+        // OPUA: --headless runs without window, sound or dialogs on its own (upstream required an MKWii boot race).
         if (g_headless) {
             AudioBackend::Instance().SetSilenced(true);
         }

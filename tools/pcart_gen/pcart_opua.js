@@ -1,12 +1,12 @@
 // PC button art for One Piece Unlimited Adventure (RIPEAF), drawn in the browser by tools/pcart_gen (not in the game).
 // Every picture that shows a Wii Remote / Nunchuk button is drawn again with the key or mouse button that the
-// recompilation's keyboard / mouse scheme sends for that button (runtime/src/hle/opuc/wiimote_opuc.cpp kBindings, fixed
+// recompilation's keyboard / mouse scheme sends for that button (runtime/src/hle/opua/wiimote_opua.cpp kBindings, fixed
 // bindings). The kinds icon / circle / strip / tuika are the Unlimited Cruise 1 Play tab's PcArt recipes
-// (opuc1 programs/apps/play/web/play/ui/pcart.js), the glyphs its keyglyph.js; `compose` is new for OPUA (a button
+// (the UC1 recompilation's programs/apps/play/web/play/ui/pcart.js), the glyphs its keyglyph.js; `compose` is new for OPUA (a button
 // inside a bar, the fishing PlayGuide panels). Vault: entities/button-art.
 import { GREY, TEAL, bindGlyph, glyphW, isMouse, arrow, burst } from './keyglyph.js';
 
-// The first binding of each action in wiimote_opuc.cpp kBindings (code: the Play app's KeyboardEvent.code naming,
+// The first binding of each action in wiimote_opua.cpp kBindings (code: the Play app's KeyboardEvent.code naming,
 // label: its keyLabel()).
 export const KEYS = {
   attack: { code: 'Mouse0', label: 'LMB' },       // A (field: attack)
@@ -156,7 +156,7 @@ export class PcArt {
 // ---- PlayGuide panels (port of the UC1 Play tab's play/ui/pcguide.js) ----
 // The fishing guides 0xA00041-0xA00044 and the tool guide 0xA00040 (window/status_en.aar, 132 px wide, a navy panel
 // with a horizontal alpha ramp under a gold title and a white rule) are rebuilt for the PC fishing controls of
-// hle/opuc/fishing_pc.cpp (the Cruise "Simple input": hold LMB to charge the cast, release to throw; RMB hooks; hold LMB
+// hle/opua/fishing_pc.cpp (the Cruise "Simple input": hold LMB to charge the cast, release to throw; RMB hooks; hold LMB
 // to reel; A / D lean, W raises the rod). Each keeps its own title strip, takes the panel of the Hold picture
 // (0xA00041), draws the keys, and sets the captions with the game's own caption letters (CaptionFont), so a new caption
 // such as "While Charging" reads in the pictures' face. img.sources[k] are the other pictures (spec.sources order).

@@ -45,7 +45,8 @@ extern "C" void PAD_HLE_SetRumbleEnabled(bool enabled);
 #include <aurora/aurora.h>
 #include <aurora/gfx.h>
 
-void OpucInput_UpdateMouseCapture();  // hle/opuc/wiimote_opuc.cpp: relative mouse mode on the field (mouse camera)
+void OpuaDev_DrawOverlays();  // hle/opua/dev_pages.cpp: the Enemy AI view panels (Debug > AI)
+void OpuaInput_UpdateMouseCapture();  // hle/opua/wiimote_opua.cpp: relative mouse mode on the field (mouse camera)
 
 extern "C" int g_gxFrameCount;
 
@@ -398,7 +399,7 @@ void DrawRumbleSettings() {
     }
 }
 
-// The game reads one Wii Remote + Nunchuk (hle/opuc/wiimote_opuc.cpp). Keyboard and mouse and the first SDL
+// The game reads one Wii Remote + Nunchuk (hle/opua/wiimote_opua.cpp). Keyboard and mouse and the first SDL
 // gamepad both drive it with a fixed layout, so there is nothing to assign or map per player.
 void DrawControllerSettings() {
     ImGui::Dummy(ImVec2(kControllerMenuWidth, 0.0f));
@@ -1029,8 +1030,8 @@ void HandleEvents(const AuroraEvent* events) noexcept {
             } else if (g_topBarVisible) {
                 SetTopBarVisible(false);
             }
-            // OPUC: with nothing open, Esc belongs to the game (pause / back in the keyboard scheme,
-            // hle/opuc/wiimote_opuc.cpp); the exit prompt stays on the F10 top bar and the window close button.
+            // OPUA: with nothing open, Esc belongs to the game (pause / back in the keyboard scheme,
+            // hle/opua/wiimote_opua.cpp); the exit prompt stays on the F10 top bar and the window close button.
             ApplyInputBlockState();
         }
         if (IsMouseActivity(ev->sdl)) {
@@ -1052,8 +1053,9 @@ void Draw() noexcept {
         DrawShaderCompilationStatus();
     }
     DrawFpsOverlay();
+    OpuaDev_DrawOverlays();
     DrawTopBar();
-    OpucInput_UpdateMouseCapture();
+    OpuaInput_UpdateMouseCapture();
     DrawExitPrompt();
     DrawRestartPrompt();
     controller_mapping_wizard::Draw();

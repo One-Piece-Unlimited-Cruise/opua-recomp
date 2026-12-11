@@ -476,7 +476,7 @@ void SystemBridge::SeedLowMemDefaults(const Memory::Config& config) {
     // The boot code exposes the current disc ID in low memory before DVDInit,
     // and OSGetAppGamename reads the app code mirrors at 0x80003180/0x80003194.
     entries.push_back({0x80000000u, ::GuestRegion::CurrentFacts().gameCode, "Disc game code"});
-    entries.push_back({0x80000004u, 0x41460100u, "Disc maker/id"});  // OPUC: maker "AF" (boot.bin RIPEAF) + disc 1
+    entries.push_back({0x80000004u, 0x41460100u, "Disc maker/id"});  // OPUA: maker "AF" (boot.bin RIPEAF) + disc 1
     entries.push_back({0x80003180u, ::GuestRegion::CurrentFacts().gameCode, "OS app game code"});
     entries.push_back({0x80003194u, ::GuestRegion::CurrentFacts().gameCode, "OS app gamename"});
     // Seed OS clock values used by SDK timing helpers (OSBusClock/OSClock).

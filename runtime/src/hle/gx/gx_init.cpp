@@ -1,4 +1,4 @@
-#include "hle/opuc/milestones.h"
+#include "hle/opua/milestones.h"
 // gx_init.cpp - GX Initialization and FIFO Management
 #include "gx_internal.h"
 #include "runtime_log.h"
@@ -25,7 +25,7 @@ extern "C" GXFifoObj* GXInit(void* base, u32 size);
  */
 extern "C" uint32_t GX__Init_8016b850(uint32_t fifoBase, uint32_t fifoSize)
 {
-    OPUC_MILESTONE("main");
+    OPUA_MILESTONE("main");
     GX_SYNC_INLINE();
     const uint32_t kFifoObjAddr = MKW_GADDR(803DFF40 /*mkw:80343740*/);
     const uint32_t kGXDataAddr = MKW_GADDR(803DFFC0 /*mkw:803437C0*/);
@@ -158,7 +158,7 @@ extern "C" void __GX__PEInit_8016ee14()
     try {
         const uint32_t gd = Memory::Read32(kGXDataPtrAddr);
         if (gd) {
-            // OPUC: the SDK ORs 0xF into the PE interrupt register (__peReg+0xA = 0xCC00100A), not into GXData+0xA
+            // OPUA: the SDK ORs 0xF into the PE interrupt register (__peReg+0xA = 0xCC00100A), not into GXData+0xA
             // (that is cpEnable). No PE hardware is emulated, so nothing is written (GX worker 2026-11-22).
             (void)gd;
         }

@@ -8,7 +8,7 @@ default_workspace=$(cd "$script_dir/.." && pwd)
 source "$script_dir/build-cache.sh"
 
 fail() { printf 'local-build-macos.command: error: %s\n' "$*" >&2; exit 1; }
-step() { printf 'OPUCBUILD:STEP:%s %s\n' "$1" "$2"; }
+step() { printf 'OPUABUILD:STEP:%s %s\n' "$1" "$2"; }
 assert_file() { [[ -f "$1" ]] || fail "$2 is missing: $1"; }
 
 usage() {
@@ -93,7 +93,7 @@ if [[ "$macos_arch" == x86_64 ]]; then
     for macro in __AVX__ __AVX2__ __BMI__ __BMI2__ __F16C__ __FMA__ __LZCNT__ __MOVBE__; do
         if ! grep -q "^#define $macro " <<<"$native_macros"; then
             x86_cpu_profile=v2
-            printf 'OPUCBUILD: This CPU does not support x86-64-v3; building for x86-64-v2\n'
+            printf 'OPUABUILD: This CPU does not support x86-64-v3; building for x86-64-v2\n'
             break
         fi
     done
@@ -101,11 +101,11 @@ fi
 if [[ -n "$game" ]]; then "$script_dir/macos/extract-disc.command" --workspace "$workspace" --game "$game" --assets-dir "$assets" --nodtool "$nodtool"; fi
 assert_file "$assets/main.dol" 'extracted main.dol'
 # The translation project is the one pinned to the extracted main.dol.
-source_project=$(opuc_resolve_project "$workspace" "$assets") || fail 'the extracted game cannot be translated'
-entry_point=$(opuc_project_entry_point "$source_project"); [[ -n "$entry_point" ]] || fail 'could not find the translation entry point'
+source_project=$(opua_resolve_project "$workspace" "$assets") || fail 'the extracted game cannot be translated'
+entry_point=$(opua_project_entry_point "$source_project"); [[ -n "$entry_point" ]] || fail 'could not find the translation entry point'
 
 if (( force_clean )); then
-    printf 'OPUCBUILD: Discarding translation and native build caches\n'
+    printf 'OPUABUILD: Discarding translation and native build caches\n'
     rm -rf "$generated" "$native_build"
 fi
 
@@ -129,26 +129,26 @@ else translator_threads=$(( cpu < 16 ? cpu : 16 )); translated_jobs=$(( cpu < me
 mkdir -p "$generated"
 # The checkout's recomp.yml points at data/extract (the developer layout); the build translates a
 # copy that names Assets/main.dol.
-project=$(opuc_write_build_project "$workspace" "$source_project") || fail 'could not prepare the translation project'
+project=$(opua_write_build_project "$workspace" "$source_project") || fail 'could not prepare the translation project'
 
 translation_provenance="$generated/translation-provenance.json"
-translation_fingerprint=$(opuc_translation_identity "$workspace" "${translator_bin:-$(dirname "${translator_dll:-}")}" "$script_dir/local-build-macos.command")
-if [[ "$(opuc_read_identity "$translation_provenance" TranslationFingerprint)" == "$translation_fingerprint" && -f "$metadata" && -f "$sources_bundle" ]]; then
+translation_fingerprint=$(opua_translation_identity "$workspace" "${translator_bin:-$(dirname "${translator_dll:-}")}" "$script_dir/local-build-macos.command")
+if [[ "$(opua_read_identity "$translation_provenance" TranslationFingerprint)" == "$translation_fingerprint" && -f "$metadata" && -f "$sources_bundle" ]]; then
     step reuse-translation 'Reusing the completed translation'
 else
     rm -f "$translation_provenance"; mkdir -p "$functions"
     step translate 'Translating the user-owned game'
     translator translate-recursive "$entry_point" --project "$project" --outdir "$functions" --output-metadata "$metadata" --production-source-bundle "$sources_bundle" --no-function-files --prune-stale --threads "$translator_threads"
-    opuc_write_identity "$translation_provenance" TranslationFingerprint "$translation_fingerprint"
+    opua_write_identity "$translation_provenance" TranslationFingerprint "$translation_fingerprint"
 fi
 step generate-data-init 'Generating local game data initialization'; translator generate-data-init --project "$project"
 step emit-build-shards 'Preparing native build shards'
 translator emit-build-shards --project "$project" --base-metadata "$metadata" --base-functions-dir "$functions" --native-source-dir "$workspace/runtime/src" --out "$shards"
 
 toolchain_provenance="$native_build/toolchain-provenance.json"
-toolchain_fingerprint=$(printf '%s\n' "$(opuc_toolchain_identity "$workspace" "$cc_bin" "$cxx_bin" "$cmake_bin" "$ninja_bin")" "$cc_bin" "$cxx_bin" | opuc_sha256)
-if [[ -d "$native_build" && "$(opuc_read_identity "$toolchain_provenance" ToolchainFingerprint)" != "$toolchain_fingerprint" ]]; then
-    printf 'OPUCBUILD: The toolchain or a pinned dependency changed; rebuilding the native build from scratch\n'
+toolchain_fingerprint=$(printf '%s\n' "$(opua_toolchain_identity "$workspace" "$cc_bin" "$cxx_bin" "$cmake_bin" "$ninja_bin")" "$cc_bin" "$cxx_bin" | opua_sha256)
+if [[ -d "$native_build" && "$(opua_read_identity "$toolchain_provenance" ToolchainFingerprint)" != "$toolchain_fingerprint" ]]; then
+    printf 'OPUABUILD: The toolchain or a pinned dependency changed; rebuilding the native build from scratch\n'
     rm -rf "$native_build"
 fi
 step configure-native 'Configuring the native toolchain'
@@ -160,9 +160,9 @@ configure_args=(-S "$workspace/runtime" -B "$native_build" -G Ninja -DCMAKE_BUIL
     -DCMAKE_OSX_SYSROOT="$macos_sysroot" -DMKW_AURORA_DIR="$aurora_dir"
     -DMKW_TRANSLATED_COMPILE_JOBS="$translated_jobs" -DMKW_X86_CPU_PROFILE="$x86_cpu_profile"
     -DAURORA_SDL3_PROVIDER=vendor -DMKW_SETUP_VERSION="$setup_version")
-if [[ -n "$icon_dir" ]]; then configure_args+=(-DOPUC_ICON_DIR="$icon_dir"); fi
+if [[ -n "$icon_dir" ]]; then configure_args+=(-DOPUA_ICON_DIR="$icon_dir"); fi
 "$cmake_bin" "${configure_args[@]}"
-opuc_write_identity "$toolchain_provenance" ToolchainFingerprint "$toolchain_fingerprint"
+opua_write_identity "$toolchain_provenance" ToolchainFingerprint "$toolchain_fingerprint"
 step compile 'Compiling the game locally'; "$cmake_bin" --build "$native_build" --target opua_recomp --parallel "$global_jobs"
 
 publish_args=(--build-dir "$native_build" --output-dir "$output_dir" --architecture "$macos_arch" --minimum-system-version "$macos_deployment_target")
@@ -173,9 +173,9 @@ cat > "$output_dir/local-build.json" <<JSON
 {
   "SchemaVersion": 1,
   "BuiltUtc": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-  "DolSha256": "$(opuc_sha256 "$assets/main.dol")",
+  "DolSha256": "$(opua_sha256 "$assets/main.dol")",
   "SetupVersion": "$setup_version",
   "Compiler": "$("$cxx_bin" --version | head -1)"
 }
 JSON
-printf 'OPUCBUILD:OUTPUT=%s\n' "$output_dir"
+printf 'OPUABUILD:OUTPUT=%s\n' "$output_dir"

@@ -75,7 +75,7 @@ internal static class SelfTests
 
     private static readonly string TestDolSha256 = new('1', 64);
 
-    private static PayloadManifest OpucManifest() => new()
+    private static PayloadManifest OpuaManifest() => new()
     {
         SchemaVersion = PayloadManifest.CurrentSchemaVersion,
         ToolkitFingerprint = "toolkit", ToolkitPackageFingerprint = "package", RuntimeAssetsFingerprint = "assets",
@@ -84,7 +84,7 @@ internal static class SelfTests
 
     private static void TestDiscCompatibility()
     {
-        var manifest = OpucManifest();
+        var manifest = OpuaManifest();
         var selected = InputValidation.EnsureCompatibleDisc(new DiscHeader { GameId = "ripeaf" }, manifest);
         if (!ReferenceEquals(selected, manifest.SupportedReleases[0]))
             throw new Exception("RIPEAF did not select its own release.");
@@ -104,7 +104,7 @@ internal static class SelfTests
 
     private static void TestPayloadManifestReleases()
     {
-        PayloadArchive.ValidateManifest(OpucManifest());
+        PayloadArchive.ValidateManifest(OpuaManifest());
 
         // The shape Build-Installer.ps1 writes (PowerShell's ConvertTo-Json of the ordered manifest).
         var dol = new string('a', 64);
@@ -134,7 +134,7 @@ internal static class SelfTests
 
         void Reject(string description, Action<PayloadManifest> corrupt)
         {
-            var manifest = OpucManifest();
+            var manifest = OpuaManifest();
             corrupt(manifest);
             try
             {
@@ -331,7 +331,7 @@ internal static class SelfTests
         try
         {
             var tree = Path.Combine(root, "tree");
-            var manifest = System.Text.Json.JsonSerializer.Serialize(OpucManifest(), StateJsonContext.Default.PayloadManifest);
+            var manifest = System.Text.Json.JsonSerializer.Serialize(OpuaManifest(), StateJsonContext.Default.PayloadManifest);
             WriteTestFile(tree, InstalledLayout.PayloadManifestFileName, manifest);
             WriteTestFile(tree, "licenses/LICENSE.txt", "license text");
             WriteTestFile(tree, "Toolkit/nodtool.exe", "nodtool bytes");
@@ -645,16 +645,16 @@ internal static class SelfTests
             catch (InvalidOperationException) { }
         }
 
-        FileSystemUtilities.EnsureUsableLocation("C:\\Games\\OpucRecomp\\Install", "The installation folder");
-        Rejects("A network path", "\\\\server\\share\\OpucRecomp");
+        FileSystemUtilities.EnsureUsableLocation("C:\\Games\\OpuaRecomp\\Install", "The installation folder");
+        Rejects("A network path", "\\\\server\\share\\OpuaRecomp");
         Rejects("An over-long path", "C:\\" + new string('w', 200));
         Rejects("A drive root", "C:\\");
         Rejects("A folder inside Windows",
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "OpucRecomp"));
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "OpuaRecomp"));
         Rejects("The user profile itself",
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
         // The two entry points must not have separate opinions about any of the above.
-        foreach (var rejected in new[] { "\\\\server\\share\\OpucRecomp", "C:\\" })
+        foreach (var rejected in new[] { "\\\\server\\share\\OpuaRecomp", "C:\\" })
         {
             try
             {
@@ -684,11 +684,11 @@ internal static class SelfTests
         if (CommandLine.Parse(["--help"]).Mode != AppMode.Help) throw new Exception("--help was not recognised.");
 
         var silent = CommandLine.Parse([
-            "--silent", "--game", "game.iso", "--install-dir", "C:\\Games\\OPUC", "--sysconf", "D:\\SYSCONF",
+            "--silent", "--game", "game.iso", "--install-dir", "C:\\Games\\OPUA", "--sysconf", "D:\\SYSCONF",
             "--progress-json"
         ]);
         if (silent.Mode != AppMode.SilentInstall || !silent.ProgressJson || silent.GamePath != "game.iso" ||
-            silent.SysconfPath != "D:\\SYSCONF" || silent.InstallDirectory != "C:\\Games\\OPUC")
+            silent.SysconfPath != "D:\\SYSCONF" || silent.InstallDirectory != "C:\\Games\\OPUA")
             throw new Exception("The silent install contract did not parse.");
         if (CommandLine.Parse(["--silent", "--game", "game.iso"]).InstallDirectory != ProductInfo.DefaultInstallDirectory)
             throw new Exception("A silent install without --install-dir did not use the default folder.");
@@ -696,7 +696,7 @@ internal static class SelfTests
         var launch = CommandLine.Parse(["--launch"]);
         if (launch.Mode != AppMode.Launch || launch.InstallDirectory is not null)
             throw new Exception("The launch contract did not parse.");
-        if (CommandLine.Parse(["--launch", "--install-dir", "C:\\Games\\OPUC"]).InstallDirectory != "C:\\Games\\OPUC")
+        if (CommandLine.Parse(["--launch", "--install-dir", "C:\\Games\\OPUA"]).InstallDirectory != "C:\\Games\\OPUA")
             throw new Exception("--launch did not take an install folder.");
         Rejects("runtime argument forwarding", "--launch", "--", "--windowed");
 
@@ -707,15 +707,15 @@ internal static class SelfTests
         Rejects("both build-files choices", "--silent", "--game", "game.iso", "--keep-build-files",
             "--remove-build-files");
         Rejects("a build-files choice outside an install", "--launch", "--keep-build-files");
-        Rejects("a build-files choice for repair", "--repair-products", "--install-dir", "C:\\Games\\OPUC",
+        Rejects("a build-files choice for repair", "--repair-products", "--install-dir", "C:\\Games\\OPUA",
             "--remove-build-files");
 
-        var check = CommandLine.Parse(["--check-products", "--install-dir", "C:\\Games\\OPUC", "--progress-json"]);
+        var check = CommandLine.Parse(["--check-products", "--install-dir", "C:\\Games\\OPUA", "--progress-json"]);
         if (check.Mode != AppMode.CheckProducts || !check.ProgressJson)
             throw new Exception("The product check contract did not parse.");
 
         var repair = CommandLine.Parse([
-            "--repair-products", "--install-dir", "C:\\Games\\OPUC", "--sysconf", "S", "--progress-json"
+            "--repair-products", "--install-dir", "C:\\Games\\OPUA", "--sysconf", "S", "--progress-json"
         ]);
         if (repair.Mode != AppMode.RepairProducts || repair.SysconfPath != "S")
             throw new Exception("The repair contract did not parse.");
@@ -1781,9 +1781,9 @@ internal static class SelfTests
                      BuildStepIds.Translate, BuildStepIds.GenerateDataInit, BuildStepIds.EmitBuildShards,
                      BuildStepIds.ConfigureNative, BuildStepIds.Compile
                  })
-            window.Observe($"OPUCBUILD:STEP:{id} text for the log");
+            window.Observe($"OPUABUILD:STEP:{id} text for the log");
         window.Observe("[50/100] Building CXX object x.o");
-        window.Observe("OPUCBUILD:STEP:unknown-step something");
+        window.Observe("OPUABUILD:STEP:unknown-step something");
         window.Observe("plain compiler output");
         if (progress.Count != 6 || progress.Any(entry => entry.Stage != InstallStages.Build))
             throw new Exception($"Expected 6 progress events, got {progress.Count}.");
@@ -1793,13 +1793,13 @@ internal static class SelfTests
         if (progress[^1].Percent >= 90 || progress[0].Percent <= 10)
             throw new Exception("Build progress left its window.");
         if (!diagnostics.Contains("plain compiler output") ||
-            !diagnostics.Contains("OPUCBUILD:STEP:unknown-step something"))
+            !diagnostics.Contains("OPUABUILD:STEP:unknown-step something"))
             throw new Exception("Unrecognised build output was not kept as a diagnostic.");
 
         // A reused translation jumps straight past the translation share.
         progress.Clear();
         new BuildProgressWindow(reporter, InstallStages.Build, 0, 100)
-            .Observe("OPUCBUILD:STEP:" + BuildStepIds.ReuseTranslation + " reuse");
+            .Observe("OPUABUILD:STEP:" + BuildStepIds.ReuseTranslation + " reuse");
         if (progress.Count != 1 || progress[0].Percent < 30)
             throw new Exception("A reused translation did not skip the translation share.");
     }

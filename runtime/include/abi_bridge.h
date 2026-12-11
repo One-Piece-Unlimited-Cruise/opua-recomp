@@ -107,15 +107,15 @@ public:
     }
 };
 
-// OPUC diagnostics (runtime/src/hle/opuc/milestones.cpp): with OPUC_TRACE_NATIVE=1 every native call is counted by
+// OPUA diagnostics (runtime/src/hle/opua/milestones.cpp): with OPUA_TRACE_NATIVE=1 every native call is counted by
 // its guest call site (LR) and the hottest sites are printed once per second.
-extern "C" bool g_opucTraceNative;
-extern "C" void OpucNativeHit(uint32_t lr);
+extern "C" bool g_opuaTraceNative;
+extern "C" void OpuaNativeHit(uint32_t lr);
 
 template <auto Target>
 struct AbiRawCpuThunk {
     static void Invoke(CpuContext* cpu) {
-        if (g_opucTraceNative) OpucNativeHit(cpu->lr);
+        if (g_opuaTraceNative) OpuaNativeHit(cpu->lr);
         if constexpr (std::is_invocable_v<decltype(Target), CpuContext*>) {
             (void)Target(cpu);
         } else {

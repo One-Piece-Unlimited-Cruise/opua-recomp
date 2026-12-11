@@ -41,7 +41,7 @@
 #include "fiber_manager.h"
 #include "host_context.h"
 #include "runtime_log.h"
-#include "hle/opuc/opua_hle_switch.h"
+#include "hle/opua/opua_hle_switch.h"
 
 #include <cstdlib>
 #include <memory>

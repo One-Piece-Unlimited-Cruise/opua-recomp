@@ -11,7 +11,7 @@
 # replaced the official LLVM release, which carries every back end and links clang, lld and llvm-ar
 # statically each on its own (~100 MiB compressed per arch after pruning). The host's libstdc++ is
 # used, as before; libc++ and the sanitizer runtimes are not bundled.
-# OPUC_SLIM_LLVM_ARCHIVE=<file> uses a locally built archive instead of the pinned download (for
+# OPUA_SLIM_LLVM_ARCHIVE=<file> uses a locally built archive instead of the pinned download (for
 # trying a new build before it is published; the pinned hash is not checked then).
 #
 # cmake: pruned from the official Kitware GitHub release tarball down to bin/cmake (not
@@ -122,13 +122,13 @@ rm -rf "$work"
 mkdir -p "$work/bin"
 
 # --- clang/lld/llvm-ar: the slim LLVM (build-slim-llvm.sh) ---
-if [[ -n "${OPUC_SLIM_LLVM_ARCHIVE:-}" ]]; then
-    llvm_archive=$OPUC_SLIM_LLVM_ARCHIVE
-    [[ -f "$llvm_archive" ]] || { echo "prepare-portable-tools.sh: OPUC_SLIM_LLVM_ARCHIVE=$llvm_archive does not exist" >&2; exit 1; }
+if [[ -n "${OPUA_SLIM_LLVM_ARCHIVE:-}" ]]; then
+    llvm_archive=$OPUA_SLIM_LLVM_ARCHIVE
+    [[ -f "$llvm_archive" ]] || { echo "prepare-portable-tools.sh: OPUA_SLIM_LLVM_ARCHIVE=$llvm_archive does not exist" >&2; exit 1; }
     echo "prepare-portable-tools.sh: using the local slim LLVM $llvm_archive (not the pinned download)"
 else
     [[ -n "$slim_llvm_sha256" ]] || {
-        echo "prepare-portable-tools.sh: no slim LLVM is pinned for $arch yet; run .github/workflows/toolchain.yml and pin its SHA-256, or set OPUC_SLIM_LLVM_ARCHIVE" >&2
+        echo "prepare-portable-tools.sh: no slim LLVM is pinned for $arch yet; run .github/workflows/toolchain.yml and pin its SHA-256, or set OPUA_SLIM_LLVM_ARCHIVE" >&2
         exit 1
     }
     llvm_archive="$downloads/$slim_llvm_asset"

@@ -530,7 +530,7 @@ void* GuestFiberManager::ExchangeCurrentThreadHostFiber(void* fiber) {
 }
 
 namespace {
-// OPUC: the main guest thread may currently run on an engine-coroutine fiber instead of the scheduler fiber.
+// OPUA: the main guest thread may currently run on an engine-coroutine fiber instead of the scheduler fiber.
 void* MainThreadCurrentFiber(const std::unordered_map<uint32_t, GuestFiber>& fibers, void* schedulerFiber) {
     for (const auto& [addr, gf] : fibers) {
         (void)addr;

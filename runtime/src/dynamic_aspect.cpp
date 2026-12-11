@@ -1,7 +1,7 @@
 // Window viewport policy: stretch the game's picture to the window, or keep a forced 4:3 / 16:9 picture
 // ([video] force_aspect, F10 bar). The base project also widened the camera by patching Mario Kart Wii's
-// EGG::Screen records; OPUC has no EGG library, so only the presentation policy is kept here (true widescreen
-// for OPUC is open work, STATUS.md).
+// EGG::Screen records; OPUA has no EGG library, so only the presentation policy is kept here (true widescreen
+// for OPUA is open work, STATUS.md).
 #include "aurora_events.h"
 
 #include <atomic>

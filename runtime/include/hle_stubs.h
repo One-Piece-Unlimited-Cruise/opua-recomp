@@ -48,7 +48,7 @@ extern "C" void OS_HLE_EndDeferredGuestCallbacks();
     [[maybe_unused]] static void native_signature_##addr_hex arg_list { name call_list; } \
     REGISTER_NATIVE_FUNCTION(0x##addr_hex, name)
 
-// OPUC port marker (see guest_abi/guest_region.h)
-#ifndef OPUC_UNBOUND
-#define OPUC_UNBOUND(...)
+// OPUA port marker (see guest_abi/guest_region.h)
+#ifndef OPUA_UNBOUND
+#define OPUA_UNBOUND(...)
 #endif

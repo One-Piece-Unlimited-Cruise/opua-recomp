@@ -683,10 +683,10 @@ private:
         }
     }
 
-    // OPUC_TRACE_AX=1: one line per voice start (a PB that runs with a new start address): its main / remote mix,
+    // OPUA_TRACE_AX=1: one line per voice start (a PB that runs with a new start address): its main / remote mix,
     // so a sound that reaches only the Wii Remote speaker shows as "remote only".
     void TraceVoiceStart(uint32_t pbAddr, const AXPBWii& pb) {
-        static const bool trace = std::getenv("OPUC_TRACE_AX") != nullptr;
+        static const bool trace = std::getenv("OPUA_TRACE_AX") != nullptr;
         if (!trace) return;
         const uint32_t start = Hilo(pb.audio_addr.loop_addr_hi, pb.audio_addr.loop_addr_lo);
         auto& seen = m_traceVoices[pbAddr];

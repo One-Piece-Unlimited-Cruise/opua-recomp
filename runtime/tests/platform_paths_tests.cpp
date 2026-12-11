@@ -8,12 +8,12 @@ int main() {
         return 1;
     }
 
-    const auto userData = RuntimePlatform::ApplicationDataDirectory("OpucRecompPlatformPathsTest");
-    if (userData.filename() != "OpucRecompPlatformPathsTest") {
+    const auto userData = RuntimePlatform::ApplicationDataDirectory("OpuaRecompPlatformPathsTest");
+    if (userData.filename() != "OpuaRecompPlatformPathsTest") {
         std::cerr << "application-data directory lost its application name: " << userData << '\n';
         return 1;
     }
-    if (RuntimePlatform::LogDirectory("OpucRecompPlatformPathsTest") != userData / "Logs") {
+    if (RuntimePlatform::LogDirectory("OpuaRecompPlatformPathsTest") != userData / "Logs") {
         std::cerr << "log directory is not derived from application data\n";
         return 1;
     }

@@ -1,5 +1,5 @@
 // Pause menu Cheats pages for OPUA (not in the game; ported from the Unlimited Cruise recompilations' dev_pages): the
-// Cheats list (General, Items), the General switches and the Items list. dev_menu.cpp shows each Page in the pause menu; dev_pages.cpp says
+// Cheats list (General, Items), the General switches and the Items list, and the Debug list (AI: ai_view.cpp). dev_menu.cpp shows each Page in the pause menu; dev_pages.cpp says
 // what the rows are and what A does. OPUA's text is 8-bit ASCII, so the strings are std::string.
 #pragma once
 
@@ -11,7 +11,7 @@
 #include <string>
 #include <vector>
 
-namespace OpucDev {
+namespace OpuaDev {
 
 struct Page;
 
@@ -30,8 +30,9 @@ struct Page {
     std::function<void(int)> leftRight;                     // when set, Left (-1) / Right (+1) call it; the rows refresh
 };
 
-// The list the pause menu's Cheats entry opens.
+// The lists the pause menu's Cheats and Debug entries open.
 std::shared_ptr<Page> CheatsPage();
+std::shared_ptr<Page> DebugPage();
 
 // Cheats > Items: the item ids the grid lists (1..222 in RIPEAF) and the grant (GrantItemById 800186e4, no popup).
 std::vector<uint32_t> ValidItemIds();
@@ -49,4 +50,4 @@ bool AlwaysBreakShot();
 bool NoKnockdown();
 bool FreezeEnemies();
 
-}  // namespace OpucDev
+}  // namespace OpuaDev

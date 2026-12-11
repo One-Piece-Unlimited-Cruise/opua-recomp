@@ -41,7 +41,7 @@
 
 // Mario Kart Wii Title ID
 namespace {
-constexpr uint32_t kNandTitleIdHi = 0x00010000;  // OPUC: disc title 00010000-52495045 (TMD/ticket); MKWii was 00010004
+constexpr uint32_t kNandTitleIdHi = 0x00010000;  // OPUA: disc title 00010000-52495045 (TMD/ticket); MKWii was 00010004
 inline uint32_t NandTitleIdLo() { return ::GuestRegion::CurrentFacts().gameCode; }
 } // anonymous namespace
 
@@ -88,7 +88,7 @@ std::string CurrentNandDataDir();
 // The guest SDK working directory (OPUA s_currentDir 0x803AA1E0, NANDGetCurrentDir 8030efec; UC2 0x805C4A60), falling
 // back to the data dir.
 std::string CurrentNandWorkingDir();
-inline constexpr uint32_t kOpucNandCurrentDirAddress = 0x803AA1E0u;  /*uc2:805C4A60*/
+inline constexpr uint32_t kOpuaNandCurrentDirAddress = 0x803AA1E0u;  /*uc2:805C4A60*/
 const std::filesystem::path& GetNandBasePath();
 std::filesystem::path TranslateNandPath(const char* wiiPath);
 

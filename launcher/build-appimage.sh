@@ -271,7 +271,7 @@ if [ ! -f "$CACHE/.bundle-version" ] || [ "$(cat "$HERE/bundle-version")" != "$(
     done
     # Source inputs are synced: unchanged files keep their timestamps.
     source "$staging/workspace/launcher/build-cache.sh"
-    opuc_sync_tree "$staging/workspace" "$CACHE" runtime third_party projects launcher >&2
+    opua_sync_tree "$staging/workspace" "$CACHE" runtime third_party projects launcher >&2
     cp "$staging/workspace/.bundle-version" "$CACHE/.bundle-version"
     rm -rf "$staging"
     trap - EXIT

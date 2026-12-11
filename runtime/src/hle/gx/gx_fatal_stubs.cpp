@@ -22,8 +22,8 @@ namespace {
 }
 } // namespace
 
-// OPUC: the upstream file registered ~200 MKWii GX addresses as fatal stubs (GX functions MKWii never calls).
-// OPUC calls a different GX subset and the stub addresses do not carry over, so no stubs are registered: a GX
+// OPUA: the upstream file registered ~200 MKWii GX addresses as fatal stubs (GX functions MKWii never calls).
+// OPUA calls a different GX subset and the stub addresses do not carry over, so no stubs are registered: a GX
 // function without an Aurora binding runs translated and reaches Aurora through the write-gather-pipe FIFO decoder.
-// HaltGX stays for OPUC-specific stubs added later.
-[[maybe_unused]] static void (*const kOpucHaltGx)(uint32_t, const char*) = HaltGX;
+// HaltGX stays for OPUA-specific stubs added later.
+[[maybe_unused]] static void (*const kOpuaHaltGx)(uint32_t, const char*) = HaltGX;

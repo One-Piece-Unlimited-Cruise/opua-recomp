@@ -1,4 +1,4 @@
-// GX texture texel formats for the PC PlayGuide pictures (hle/opuc/pc_pictures.cpp): decode the game's
+// GX texture texel formats for the PC PlayGuide pictures (hle/opua/pc_pictures.cpp): decode the game's
 // big-endian tiled texels to straight RGBA, and encode RGBA back as GX RGBA8 (format 6). Formats as in the GX
 // hardware docs: I4 0, I8 1, IA4 2, IA8 3, RGB565 4, RGB5A3 5, RGBA8 6, CMPR 14.
 #pragma once
@@ -7,7 +7,7 @@
 #include <cstring>
 #include <vector>
 
-namespace OpucGx {
+namespace OpuaGx {
 
 inline uint8_t X4(uint32_t v) { return static_cast<uint8_t>((v << 4) | v); }
 inline uint8_t X5(uint32_t v) { return static_cast<uint8_t>((v << 3) | (v >> 2)); }
@@ -118,4 +118,4 @@ inline std::vector<uint8_t> EncodeRgba8(int w, int h, const uint8_t* rgba) {
     return out;
 }
 
-}  // namespace OpucGx
+}  // namespace OpuaGx

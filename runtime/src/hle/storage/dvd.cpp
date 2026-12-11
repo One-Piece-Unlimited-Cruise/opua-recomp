@@ -1,4 +1,4 @@
-#include "hle/opuc/milestones.h"
+#include "hle/opua/milestones.h"
 #include "hle_stubs.h"
 #include "isa/big_endian.h"
 #include "hle/dvd_contract.h"
@@ -787,7 +787,7 @@ static void CompleteDvdCancelState()
     Memory::Write32(MKW_GADDR(8044A598 /*mkw:80386664*/), 0); // Canceling
     Memory::Write32(MKW_GADDR(8044A59C /*mkw:80386668*/), 0); // ResumeFromHere
     Memory::Write32(MKW_GADDR(8044A590 /*mkw:80386670*/), 0); // PausingFlag
-    // OPUC: DVDCancelAll (and its CancelAllSyncComplete flag, MKWii 0x8038667C) is not linked in OPUC.
+    // OPUA: DVDCancelAll (and its CancelAllSyncComplete flag, MKWii 0x8038667C) is not linked in OPUA.
     Memory::Write32(MKW_GADDR(8044A5CC /*mkw:803866A8*/), 1); // PrepareReset complete
     Memory::Write32(MKW_GADDR(8044A608 /*mkw:803866F0*/), 0); // executing command block
 }
@@ -824,7 +824,7 @@ extern "C" void DVDInit_8015EA1C()
     // 3. Set Low Memory Globals (The "Magic" Identification)
     uint32_t diskHeader = 0x80000000;
     Memory::Write32(diskHeader + 0x00, CurrentDiscGameCode());
-    Memory::Write16(diskHeader + 0x04, 0x4146);     // OPUC: 'AF' (Maker, boot.bin RIPEAF)
+    Memory::Write16(diskHeader + 0x04, 0x4146);     // OPUA: 'AF' (Maker, boot.bin RIPEAF)
     Memory::Write8(diskHeader + 0x06, 0x01);        // Disk #1
     // 4. Scan Files
     const fs::path& rootPath = GetDvdRoot();
@@ -866,7 +866,7 @@ PPC_NATIVE_OVERRIDE_VOID(80190838 /*mkw:8015EA1C*/, DVDInit_8015EA1C, (), ());
 // 0x8015E834 -> DVDReadPrio
 extern "C" int32_t DVDReadPrio_8015E834(uint32_t fileInfoPtr, uint32_t bufferPtr, int32_t length, int32_t offset, int32_t prio)
 {
-    OPUC_MILESTONE("disc-read");
+    OPUA_MILESTONE("disc-read");
     (void)prio;
 
     uint32_t startWords = 0;
@@ -926,7 +926,7 @@ extern "C" int32_t DVDReadPrio_8015E834(uint32_t fileInfoPtr, uint32_t bufferPtr
     tempBuf.resize(uLength, 0);
 
     CopyToGuestAsDma(bufferPtr, tempBuf.data(), uLength);
-    OpucTraceDvdRead(entry.dvdPath.c_str(), uOffset, fileBytes);
+    OpuaTraceDvdRead(entry.dvdPath.c_str(), uOffset, fileBytes);
 
     Memory::Write32(fileInfoPtr + DVD_CB_OFFSET_TRANSFERRED, uLength);
     Memory::Write32(fileInfoPtr + DVD_CB_OFFSET_STATE, DVD_STATE_END);
@@ -945,7 +945,7 @@ extern "C" int32_t DVD__ReadAsyncPrio_HLE_8015e74c(uint32_t fileInfoPtr,
                                                    uint32_t callbackPtr,
                                                    int32_t prio)
 {
-    OPUC_MILESTONE("disc-read");
+    OPUA_MILESTONE("disc-read");
     const int32_t bytesRead = DVDReadPrio_8015E834(fileInfoPtr, bufferPtr, length, offset, prio);
 
     InvokeDvdCallback(callbackPtr, bytesRead, fileInfoPtr);
@@ -1055,7 +1055,7 @@ extern "C" int32_t DVDLowReadDiskID_80164AAC(uint32_t diskIdPtr, uint32_t callba
             Memory::Write8(diskIdPtr + i, 0);
         }
         Memory::Write32(diskIdPtr + 0x00, CurrentDiscGameCode());
-        Memory::Write16(diskIdPtr + 0x04, 0x4146);  // OPUC maker 'AF'
+        Memory::Write16(diskIdPtr + 0x04, 0x4146);  // OPUA maker 'AF'
         Memory::Write8 (diskIdPtr + 0x06, 0x01);
         Memory::Write32(diskIdPtr + 0x18, 0x5D1C9EA3); // Wii disc magic
     }
@@ -1096,7 +1096,7 @@ extern "C" int32_t DVDLowRead_80166330(uint32_t buffer, uint32_t length, uint32_
             return finish(false);
         }
         Memory::Write32(buffer + 0x00, CurrentDiscGameCode());
-        Memory::Write16(buffer + 0x04, 0x4146);     // OPUC maker 'AF'
+        Memory::Write16(buffer + 0x04, 0x4146);     // OPUA maker 'AF'
         GxNotifyGuestRamDmaWrite(buffer, length);
         return finish(true);
     }
@@ -1146,7 +1146,7 @@ PPC_NATIVE_OVERRIDE(80195D20 /*mkw:80165708*/, DVDLowUnencryptedRead_80165708, i
 // ============================================================================
 
 extern "C" int32_t DVDCheckDevice_801643FC() { return 1; } // Ready
-OPUC_UNBOUND(PPC_NATIVE_OVERRIDE, 801643FC, DVDCheckDevice_801643FC, int32_t, (), ());
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE, 801643FC, DVDCheckDevice_801643FC, int32_t, (), ());
 
 extern "C" int32_t DVDLowClearCoverInterrupt_80166964(uint32_t cb) { return 1; }
 PPC_NATIVE_OVERRIDE(80196C74 /*mkw:80166964*/, DVDLowClearCoverInterrupt_80166964, int32_t, (uint32_t cb), (cb));

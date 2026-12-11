@@ -6,8 +6,8 @@
 #include "ppc_runtime.h"
 #include "runtime_log.h"
 #include "gx_worker.h"
-#include "hle/opuc/guest_call.h"
-#include "hle/opuc/opua_hle_switch.h"
+#include "hle/opua/guest_call.h"
+#include "hle/opua/opua_hle_switch.h"
 
 #include <dolphin/gx/GXManage.h>
 
@@ -53,7 +53,7 @@ extern "C" void GXSetDrawDone_OPUA(CpuContext* ctx) {
     if (callback != 0) {
         InvokeIndirectCpu(callback, ctx);
     }
-    OpucGuest::Call(*ctx, kOsWakeupThreadAddr, {kGxPeQueueAddr});
+    OpuaGuest::Call(*ctx, kOsWakeupThreadAddr, {kGxPeQueueAddr});
     // Once-per-frame preemption point (see OS_HLE_YieldToReadyPeers). OPUA's main thread busy-waits for draw done in
     // ALSystem_RunFrame (80287298, spin at 802872F8) and, on the loading screen, never blocks; its ALStream worker
     // (an ALThreadGC OSThread of the same priority 16, waiting on the semaphore FetchDecodeAllAsync 802602ec signals)
