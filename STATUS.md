@@ -6,7 +6,10 @@ The hand-off between sessions. Read this first; update it last. One iteration of
 **Release 1.0.1 (2026-12-13, tag `v1.0.1`).** Cheats > General gets a sixth switch, Instant Level Up (every skill level
 needs 1 XP, so each skill-XP award levels the skill once; the max and skill-level-limit gates stay), ported from the
 Unlimited Cruise recompilations onto RIPEAF's GetExpNeed 8002A848 (entry below). Not yet seen: a level-up from a real
-enemy hit (the runs drive the game's own award 8002992C with a built hit).
+enemy hit (the runs drive the game's own award 8002992C with a built hit). Infinite SP now also covers secret moves
+(skills 0x8E-0x91): their cost is written inline in the skill action update 80013008 (store 8001334C), which
+OpuaDev_SkillActionUpdate wraps and restores; OPUA_SECRET_SELFTEST=<s>[,<gap>] starts one through the game's
+RequestAction (off: SP 90 -> 30 and a second move refused; on: 90 -> 30 -> restored 90 twice; build/logs/secret_sp_evidence).
 
 **Release 1.0.0 (2026-12-11, tag `v1.0.0`).** The pause menu gets a Debug row with the Enemy AI view (Debug > AI:
 mob / zone rings, target lines, inspector, CharaAI planner, decision log; the mob side is not checked on live field enemies

@@ -2,7 +2,8 @@
 // onto RIPEAF's own state; vault entities/player-status). dev_menu.cpp shows the rows in the pause menu.
 //   Infinite HP / Infinite SP  any lowering of the leader's HP / SP refused where the game writes it: the PlayStatus
 //                     setters SetCurrent 80068f78 (whole units), SetCurrentFixed 800180e0 (20.12) and AddCurrent 8002c8a0
-//                     (delta), plus the inlined SP drain CharaObj::StatusSpDrainUpdate 8002a944 (restored after).
+//                     (delta), plus the inlined SP drain CharaObj::StatusSpDrainUpdate 8002a944 and the inlined
+//                     secret-move SP cost in the skill action update 80013008 (both restored after).
 //                     Leader = *(CharaManager *0x80449FD8 + 0x8C); HP record = *(*(leader + 0x30) + 0x14), SP = HP + 0x18
 //                     (0x18-byte PlayStatus: +0 max, +4 current, 20.12 fixed point).
 //   Always Break Shot  (OPUA's Break Rush) every listed command is the final one and the cooldown never runs, so each
@@ -260,6 +261,39 @@ extern "C" void OpuaDev_StatusSpDrain(CpuContext* ctx) {
 }
 REGISTER_NATIVE_WRAPPER_AS(0x8002A944, OpuaDev_StatusSpDrain, "OpuaDev_StatusSpDrain");
 
+// Secret moves (skills 0x8E-0x91: equip slots 6 and 7 and their alternate-form ids) pay their SP cost inside the skill
+// action's update 80013008 (action 0xB, row 11 of the action table 8034AB54; r3 = chara): on its first running frame
+// (ActionCtrl chara + 0xC8, frame count +0xF8 == 1) it reads the cost u16 at *(chara + 0xB8) + 0x1C / 0x1E / 0x20 / 0x22
+// and writes the SP record with an inlined copy of the setter (store at 8001334C), so none of the setters above sees it.
+// Put a lowered SP (current and flags) back after the update, as for the drain.
+namespace {
+constexpr uint32_t kSkillActionUpdate = 0x80013008, kRequestAction = 0x80015968, kHasSpForSkill = 0x80029310,
+                   kCanUseSkill = 0x8001263C;
+bool SecretSelfTestOn() { static const bool on = std::getenv("OPUA_SECRET_SELFTEST") != nullptr; return on; }
+}  // namespace
+
+extern "C" void OpuaDev_SkillActionUpdate(CpuContext* ctx) {  // (chara)
+    const uint32_t chara = ctx->gpr[3];
+    const bool leader = OpuaDev::GuestPtr(chara) && chara == OpuaDev::Leader();
+    const uint32_t sp = leader ? OpuaDev::LeaderStatus(1) : 0;
+    const int32_t before = sp ? OpuaDev::Current(sp) : 0;
+    const uint32_t flags = sp ? Memory::Read32(sp + 8) : 0;
+    const uint32_t skill = leader ? Memory::Read32(chara + 0x50C) : 0, frame = leader ? Memory::Read32(chara + 0x1C0) : 0;
+    GuestFunctions::NextTranslation(kSkillActionUpdate)(ctx);
+    if (!sp) return;
+    const int32_t after = OpuaDev::Current(sp);
+    const bool restore = OpuaDev::InfiniteSp() && after < before;
+    if (restore) {
+        Memory::Write32(sp + 4, static_cast<uint32_t>(before));
+        Memory::Write32(sp + 8, flags);
+    }
+    if (SecretSelfTestOn() && (after != before || (skill >= 0x8E && skill <= 0x91 && frame <= 2)))
+        RT_LOG(RT_TAG_HLE) << "[opua] secret move: skill action update skill 0x" << std::hex << skill << std::dec << " frame " << frame
+                           << " | SP " << before / 4096.0 << " -> " << after / 4096.0 << (restore ? " -> restored " : " -> kept ")
+                           << OpuaDev::Current(sp) / 4096.0 << " (switch sp=" << OpuaDev::InfiniteSp() << ")" << std::endl;
+}
+REGISTER_NATIVE_WRAPPER_AS(0x80013008, OpuaDev_SkillActionUpdate, "OpuaDev_SkillActionUpdate");
+
 // --- Test aid: OPUA_CHEATS_SELFTEST=<s> --------------------------------------------------------------------------------
 // <s> seconds after the leader's first Break Shot update, and every 4 s after that (3 times), the leader takes a
 // knockdown hit (kind 5, lift, 10 HP and 10 SP damage) through PlayObjParam::ApplyHitWork, as a hit receiver's tick
@@ -427,11 +461,47 @@ extern "C" void OpuaDev_AwardSkillXp(CpuContext* ctx) {  // (chara, target, hit)
 }
 REGISTER_NATIVE_WRAPPER_AS(0x8002992C, OpuaDev_AwardSkillXp, "OpuaDev_AwardSkillXp");
 
+// --- Test aid: OPUA_SECRET_SELFTEST=<s>[,<gap>] ------------------------------------------------------------------------
+// <s> seconds after the leader's first Break Shot update, and <gap> s (default 8) later once more, the leader asks for
+// the skill action 0xB through the game's own ActionCtrl::RequestAction 80015968 (ctrl = chara + 0xC8, arg2 = 3: the
+// action's check 800129DC then picks secret move 0x8E when CanUseSkill 8001263C allows it). If equip slot 6 (0x8E) is
+// not in the equipped mask chara + 0x4D0 the test sets it first. The skill action wrapper above logs the SP cost.
+namespace {
+void SecretMoveSelfTest(const CpuContext& c, uint32_t leader) {
+    if (!SecretSelfTestOn()) return;
+    static const char* env = std::getenv("OPUA_SECRET_SELFTEST");
+    static const double at = std::atof(env);
+    static const double gap = std::strchr(env, ',') ? std::atof(std::strchr(env, ',') + 1) : 8.0;
+    static int frames = 0, done = 0;
+    if (done >= 2 || ++frames < static_cast<int>((at + gap * done) * 60.0)) return;
+    ++done;
+    const uint32_t sp = OpuaDev::LeaderStatus(1);
+    if (!sp) return;
+    const uint32_t mask = Memory::Read32(leader + 0x4D0);
+    if (!(mask & (1u << 6))) Memory::Write32(leader + 0x4D0, mask | (1u << 6));
+    const uint32_t data = Memory::Read32(leader + 0xB8);
+    const uint32_t cost = OpuaDev::GuestPtr(data) ? Memory::Read16(data + 0x1C) : 0;
+    const uint32_t ctrl = leader + 0xC8;
+    const uint32_t hasSp = OpuaGuest::Call(c, kHasSpForSkill, {leader, 0x8E});
+    const uint32_t canUse = OpuaGuest::Call(c, kCanUseSkill, {leader + 0x500, 0x8E});
+    const uint32_t ok = OpuaGuest::Call(c, kRequestAction, {ctrl, 0xB, 3, 0, 1, 1});
+    RT_LOG(RT_TAG_HLE) << "[opua] secret move selftest " << done << ": switch sp=" << OpuaDev::InfiniteSp() << " SP "
+                       << OpuaDev::Current(sp) / 4096.0 << "/" << Memory::Read32(sp) / 4096.0 << ", cost(0x8E) " << cost
+                       << ", equipped mask 0x" << std::hex << mask << " -> 0x" << Memory::Read32(leader + 0x4D0) << std::dec
+                       << ", HasSpForSkill " << hasSp << ", CanUseSkill " << canUse << " | RequestAction(0xB, 3) " << ok
+                       << ": ctrl +0x1C/+0x20/+0x24 " << Memory::Read32(ctrl + 0x1C) << "/" << Memory::Read32(ctrl + 0x20) << "/" << Memory::Read32(ctrl + 0x24) << " skill 0x"
+                       << std::hex << Memory::Read32(leader + 0x50C) << " ctrl +0x10 0x" << Memory::Read32(ctrl + 0x10) << " masks 0x"
+                       << Memory::Read32(ctrl + 0x14) << "/0x" << Memory::Read32(ctrl + 0x18) << std::dec << std::endl;
+}
+}  // namespace
+
 // --- Always Break Shot ------------------------------------------------------------------------------------------------
 extern "C" void OpuaDev_BreakShotUpdate(CpuContext* ctx) {
     const uint32_t bs = ctx->gpr[3];
     const uint32_t leader = OpuaDev::Leader();
-    if (OpuaDev::GuestPtr(leader) && bs == leader + 0x6B8) { try { SelfTest(*ctx, leader); SkillXpSelfTest(*ctx, leader); } catch (...) {} }
+    if (OpuaDev::GuestPtr(leader) && bs == leader + 0x6B8) {
+        try { SelfTest(*ctx, leader); SkillXpSelfTest(*ctx, leader); SecretMoveSelfTest(*ctx, leader); } catch (...) {}
+    }
     if (OpuaDev::AlwaysBreakShot() && OpuaDev::GuestPtr(leader) && bs == leader + 0x6B8 && Memory::Read8(bs + 6)) {
         const uint32_t count = std::min<uint32_t>(Memory::Read32(bs + 8), 8);
         if (count > 0) {
