@@ -1,3 +1,5 @@
+<img width="1651" height="430" alt="One Piece: Recompiled Adventure" src="docs/banner.png" />
+
 # One Piece: Recompiled Adventure
 
 <p align="center">
