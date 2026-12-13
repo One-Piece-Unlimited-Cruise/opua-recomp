@@ -22,7 +22,7 @@ There is no emulator in the loop, no interpreter, no JIT and no PowerPC code at 
 ## What it does
 
 > [!WARNING]
-> Release 1.0.0. The runtime is ported to `RIPEAF` from the Unlimited Cruise 2 recompilation (One Piece:
+> Release 1.0.1. The runtime is ported to `RIPEAF` from the Unlimited Cruise 2 recompilation (One Piece:
 > Unlimited Recompilation Episode 2, 1.0.0). A new game boots through the title screen and the opening cutscenes with
 > sound and reaches player control on the island, and continuing a saved record reaches the camp. Battles and later
 > events are not checked yet. Some features below were written for the Unlimited Cruise games and are not all confirmed on `RIPEAF`.
