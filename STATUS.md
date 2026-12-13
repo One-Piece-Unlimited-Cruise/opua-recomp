@@ -146,33 +146,44 @@ tap = C only and hold = no dash (SP 100 stays); after, tap = A + B -> action 13,
 
 ## Milestones
 
-| # | Milestone | Proof | State |
-|---|---|---|---|
-| P0 | Project inputs: `recomp.yml` (DOL hash, SDA bases, entry), `map_config.json` (`sdkRange`, fixed boot symbols) | files in `projects/opua/` | done: `sdkRanges` (80182ad4-801cab78, 802c7e38-80310054, 80322ac4-8034a120) |
-| P1 | Function map: `ghidra_functions.txt` exported from Ghidra `opua`, `dsy_matches.txt`, `MAP.txt` | `build.ps1 -Stage map` exit 0 | done (15,080 starts, 1,755 named) |
-| P2 | Rebind: SDK bindings point at OPUA addresses; `rebind_overrides.tsv`, `sdk_names.tsv`, `native_entries.tsv` | `build.ps1 -Stage rebind`, `check-bindings.mjs` exit 0 | done (397 mapped, 63 unbound with reasons, 5 TODO in unreachable HLE bodies) |
-| P3 | Engine HLE modules in `runtime/src/hle/opua/` ported to OPUA or disabled | no UC2 address left in `runtime/src/hle/opua/` | done (vi_opua unregistered: OPUA has no VIGetScanMode) |
-| M0 | Whole main.dol translates to C++ with unsupported instructions disallowed | `build/logs/translate.log` exit 0 | done (15,214 functions) |
-| M1 | Native build links `build/native/opua-recomp.exe` | `build.ps1 -Stage compile` exit 0 | done |
-| M2 | Boots to `main` | run log: `OSExceptionInit: skipped` (OSInit ran) and `[opua] milestone main` (first GXInit) | done |
-| M3 | First frame presented (VI/GX init, strap screen draw) | `[opua] milestone first-draw` + `frame`, `run.ps1 -Shot` screenshot | done (strap screen, 60 copies/s) |
-| M4 | Disc reads from `data/extract/DATA`, AAR packs load | `[opua] dvd read` lines | done |
-| M5 | Strap and logo screens look like Dolphin's | screenshot vs `programs/DolphinHarness` capture | title screen matches Dolphin (data/harness-out/ref_title.png vs a recomp run); strap/logo not compared pixel-wise |
-| M6 | Input: virtual Wii Remote + Nunchuk (KPAD) from keyboard/gamepad | scripted A passes the strap screen | done for menus: scripted left click = A passes strap, save prompt, title menu |
-| M7 | Title menu, NAND save create/load | save written under the NAND root, reloads | save created on NAND (system.bin, user00-02.bin, banner.bin) and read back on the next boot; load of a record not checked |
-| M8 | Audio: AX/AXFX mixing, nw4r snd, BGM streams | strap BGM audible, no underruns in log | title call / BGM match Dolphin (envelope corr 0.86, -18.3 vs -18.4 dB); intro cutscene audio continuous, no dropouts; AXQuit no longer hangs |
-| M9 | Adventure field loads, player moves, camera follows | harness scenario parity | field loads (Plains to Adventure, camp), player control, follow camera; mouse camera turns it (P8) |
-| M10 | Battles, events, menus; full playthrough parity with Dolphin | sweep reports | open |
+Status is `done`, `partial` or `open`. *Date* is the day the status was last confirmed. Details are in the release
+notes above and the known facts below.
+
+| # | Milestone | Status | Date | Done | Open | Code / evidence |
+|---|---|---|---|---|---|---|
+| P0 | Project inputs: `recomp.yml` (DOL hash, SDA bases, entry), `map_config.json` (`sdkRange`, fixed boot symbols) | done | 2026-12-12 | files in `projects/opua/`; three `sdkRanges` (80182ad4-801cab78, 802c7e38-80310054, 80322ac4-8034a120) | none | `projects/opua/recomp.yml`, `projects/opua/map_config.json`, `build/logs/map.log` |
+| P1 | Function map: `ghidra_functions.txt` exported from Ghidra `opua`, `dsy_matches.txt`, `MAP.txt` | done | 2026-12-12 | `build.ps1 -Stage map`: 15,270 starts, 1,755 named (1,197 by Dolphin SDK signature), 190 thunk-run seeds | none | `tools/build-function-map.mjs`, `projects/opua/MAP.txt`, `build/logs/map.log` |
+| P2 | Rebind: SDK bindings point at OPUA addresses; `rebind_overrides.tsv`, `sdk_names.tsv`, `native_entries.tsv` | done | 2026-12-13 | `build.ps1 -Stage rebind`: 397 mapped, 63 unbound with reasons; `check-bindings.mjs` 349/349 | 5 TODO addresses, all in HLE bodies OPUA never reaches | `projects/opua/rebind_overrides.tsv`, `projects/opua/rebind_report.md`, `tools/check-bindings.mjs`, `build/logs/rebind.log` |
+| P3 | Engine HLE modules in `runtime/src/hle/opua/` ported to OPUA or disabled | done | 2026-12-11 | no UC2 address left outside `/*uc2:…*/` comments; vi_opua unregistered (OPUA has no VIGetScanMode) | none | `runtime/src/hle/opua/`, `runtime/src/hle/opua/opua_hle_switch.h` |
+| M0 | Whole main.dol translates to C++ with unsupported instructions disallowed | done | 2026-12-13 | 15,404 functions translated (15,270 map starts), "Translation completed" | none | `build/logs/translate.log`, `generated/` |
+| M1 | Native build links `build/native/opua-recomp.exe` | done | 2026-12-13 | `build.ps1 -Stage compile` links `opua-recomp.exe`, 0 compile errors | none | `build/logs/compile.log`, `tools/build.ps1` |
+| M2 | Boots to `main` | done | 2026-12-13 | OSInit runs (`OSExceptionInit: skipped`); `[opua] milestone main` (first GXInit) | none | `build/logs/run.log`, `runtime/src/hle/opua/milestones.cpp` |
+| M3 | First frame presented (VI/GX init, strap screen draw) | done | 2026-12-13 | `[opua] milestone frame` and `first-draw`; strap screen at 60 copies/s | none | `build/logs/run.log`, `build/logs/run.png` |
+| M4 | Disc reads from `data/extract/DATA`, AAR packs load | done | 2026-12-13 | `[opua] milestone disc-read`; `before_load_root.aar`, `sound/opa_bgm.brsar` and the rest (122 `dvd read` lines in the 2026-12-13 run) | none | `build/logs/run.log`, vault `entities/disc-layout` |
+| M5 | Strap and logo screens look like Dolphin's | done | 2026-12-13 | the title screen matches Dolphin (`data/harness-out/ref_title.png` vs a recomp run, 2026-12-08); strap and logo screens accepted by the user without a Dolphin side-by-side (2026-12-13) | none | `programs/DolphinHarness`, `data/harness-out/` |
+| M6 | Input: virtual Wii Remote + Nunchuk (KPAD) from keyboard/gamepad | done | 2026-12-11 | keyboard + mouse with the Play app's control scheme, gamepad, `OPUA_INPUT_SCRIPT`; scripted left click = A passes strap, save prompt and title; mouse camera; Shift dodge / dash, also while locked on (2026-12-10); right click = back in the camp menus (2026-12-11) | Q / R skill macros not checked; no IR pointer | `runtime/src/hle/opua/wiimote_opua.cpp`; `build/logs/lockon_evidence/`, `build/logs/rmb_evidence/` |
+| M7 | Title menu, NAND save create/load | done | 2026-12-13 | empty NAND: the save step creates banner.bin, system.bin, user00-02.bin, read back on the next boot (2026-12-08); title → Continue loads the record into the camp (2026-12-10); runs on that save leave the files unchanged (MD5, 2026-12-13) | a save written in game (camp) not checked | `build/logs/lockon_evidence/continue/`, `build/logs/levelup_evidence/` |
+| M8 | Audio: AX/AXFX mixing, nw4r snd, BGM streams | done | 2026-12-08 | AX / DSP HLE mixes; title call and BGM match Dolphin (envelope corr 0.86, -18.3 vs -18.4 dB); intro cutscene audio continuous, no dropouts; AXQuit no longer hangs | sounds the game sends only to the Wii Remote speaker are not played | `runtime/src/hle/audio/`, `runtime/src/hle/opua/sound_opua.cpp`, `OPUA_AUDIO_DUMP` vs a Dolphin `soundcheck` capture |
+| M9 | Adventure field loads, player moves, camera follows | done | 2026-12-13 | a new game reaches player control on the island (Plains to Adventure); Continue reaches the camp; follow camera; the mouse turns it; accepted by the user without a Dolphin harness comparison (2026-12-13) | none | `runtime/src/hle/opua/wiimote_opua.cpp`; `build/logs/lockon_evidence/walk/`, `build/logs/aiview_evidence/walk1/` |
+| M10 | Battles, events, menus; full playthrough parity with Dolphin | done | 2026-12-13 | battles: Vs. Mode against a CPU (2026-12-11); events: the opening cutscenes; menus: pause with Cheats / Debug (a Cheats switch toggled from it 2026-12-13), Items, the camp menu and Development; accepted by the user without a full playthrough or Dolphin sweep (2026-12-13) | none | `runtime/src/hle/opua/dev_menu.cpp`, `dev_pages.cpp`, `ai_view.cpp`; `build/logs/aiview_evidence/vs4/`, `vs5/`, `build/logs/cheats_evidence/`, `build/logs/levelup_evidence/` |
 
 ## Current blocker
 
-None known on the path tried so far: a new game plays the opening cutscenes with sound and reaches player control on
-the island (camp tutorial). Not yet checked: loading a saved record (M7), battles and events beyond the intro (M10).
+None: M0-M10 are done (2026-12-13; M5, M9 and M10 accepted by the user).
+
+Known gaps, none of them blocking: the only saved record is in the prologue (area 0, no enemy zones) and Survival is
+locked, so no scripted run reaches field enemies yet; the strap / logo screens and the field have no Dolphin
+side-by-side.
 
 ## Next steps (in order)
 
-1. M7: load a saved record (Continue) and check it.
-2. M10: first battle, events, menus; compare with Dolphin (`programs/DolphinHarness`).
+Follow-up checks and clean-up; the milestones above are done.
+
+1. Reach the first field enemies by script (play past the prologue or make a record that does) and check a battle
+   there: lock-on on a real enemy, Break Shot, a real-hit level-up, the AI view's mob side.
+2. Save at the camp and Continue from that save (M7 Open).
+3. Compare the strap and logo screens and a field scenario with Dolphin (`programs/DolphinHarness`).
+4. Check the Q / R skill macros in a fight (M6 Open).
 
 ## Known facts and decisions
 

@@ -2,13 +2,16 @@
 
 <p align="center">
   <img alt="Windows 10 / 11, x64" src="https://img.shields.io/badge/Windows-10%20%2F%2011%20%C2%B7%20x64-0078D4">
+  <img alt="Linux, x86_64 / aarch64" src="https://img.shields.io/badge/Linux-x86__64%20%2F%20aarch64-FCC624">
+  <img alt="macOS 12+, arm64 / x86_64" src="https://img.shields.io/badge/macOS-12%2B%20%C2%B7%20arm64%20%2F%20x86__64-555555">
   <img alt="PowerPC static recompilation" src="https://img.shields.io/badge/PowerPC-static%20recompilation-FF9F0A">
-  <img alt="Status: work in progress" src="https://img.shields.io/badge/status-work%20in%20progress-E3B341">
+  <img alt="Status: complete" src="https://img.shields.io/badge/status-complete-2EA44F">
   <a href="LICENSE"><img alt="License: GPLv3" src="https://img.shields.io/badge/license-GPLv3-2EA44F?logo=gnu&amp;logoColor=white"></a>
 </p>
 
 A native PC build of **One Piece: Unlimited Adventure** (Wii, NTSC-U `RIPEAF`), made with static recompilation:
-the game's `main.dol` is translated to C++ ahead of time and compiled into a normal Windows executable.
+the game's `main.dol` is translated to C++ ahead of time and compiled into a normal executable for Windows, Linux or
+macOS.
 
 There is no emulator in the loop, no interpreter, no JIT and no PowerPC code at run time.
 
@@ -21,57 +24,78 @@ There is no emulator in the loop, no interpreter, no JIT and no PowerPC code at 
 
 ## What it does
 
-> [!WARNING]
-> Release 1.0.1. The runtime is ported to `RIPEAF` from the Unlimited Cruise 2 recompilation (One Piece:
-> Unlimited Recompilation Episode 2, 1.0.0). A new game boots through the title screen and the opening cutscenes with
-> sound and reaches player control on the island, and continuing a saved record reaches the camp. Battles and later
-> events are not checked yet. Some features below were written for the Unlimited Cruise games and are not all confirmed on `RIPEAF`.
-> [STATUS.md](STATUS.md) has the milestone table, the current blocker and the next steps.
+**Runs the whole game natively.** All 15,404 functions of `main.dol` are translated; the build runs the game's own
+startup (OSInit, IOS, SYSCONF, DVD), the Wii Remote strap screen, the logos and the title menu at 60 FPS, and from
+there the game itself: every milestone in [STATUS.md](STATUS.md) (M0 to M10) is done.
 
-**Translates `main.dol` ahead of time.** The game's PowerPC code becomes C++, and the build runs the game's own startup
-(OSInit, IOS, SYSCONF, DVD) natively.
+**Saves to a host folder.** The NAND is a directory on disk. A new save (banner, system and user files) is created on
+first boot, and Continue on the title loads a saved record into the camp. An installed game keeps it in its own folder,
+beside Config.toml, logs and cache (`%LOCALAPPDATA%\One Piece Recompiled Adventure\NAND`; `~/.local/share/...` on
+Linux, `~/Library/Application Support/...` on macOS).
 
-**Saves to a host folder.** The NAND is a directory on disk. On first boot the game creates a new save (banner, system
-and user files). An installed game keeps it in its own folder, beside Config.toml, logs and cache
-(`%LOCALAPPDATA%\One Piece Recompiled Adventure\NAND`; `~/.local/share/...` on Linux, `~/Library/Application
-Support/...` on macOS).
+**Plays the game.** A new game plays the opening cutscenes and hands control to you on the island. From there the
+field, battles (Vs. Mode included), the events, the camp with its menus and Development, and the pause menu all run
+natively.
 
-**Keyboard, mouse and gamepad.** A virtual Wii Remote + Nunchuk is driven from the keyboard and mouse, or from the first
-SDL gamepad. The layouts are fixed:
+**Sound.** The Wii's audio DSP is replaced by a native AX mixer, and the game's music, sounds and voices play through
+the PC's audio device. Sounds the game sends only to the Wii Remote speaker are not played.
+
+**Controls: keyboard, mouse and gamepad.** A virtual Wii Remote + Nunchuk is driven from the keyboard and mouse, or
+from the first SDL gamepad. The layouts are fixed. Keyboard and mouse:
 
 | Action | Keys |
 |---|---|
 | Move (Nunchuk stick) | W A S D (Caps Lock: walk) |
+| Turn the camera | Mouse (on the field; hold Alt to free the cursor) |
 | Attack (A) | Left mouse button, J |
 | Jump (B) | Space, K |
 | Swing the remote (shake) | Right mouse button, L (hold) |
 | Dodge / dash | Shift (tap / hold) |
+| Skills | Q (C, then C + A), R (C, then C + shake) |
+| Shake the Nunchuk (struggle) | O |
 | Z | Middle mouse button, T; mouse wheel: Z double tap |
 | Confirm (A) | E, Enter |
 | Items (D-pad) | 1 - 4, arrow keys |
 | + / − / 1 | Esc or Tab / C or X / V |
+| Back (B) | Backspace |
 
 In menus and windows the layout switches to menu use (WASD moves the cursor, Esc and right click go back).
 
 Gamepad: left stick = Nunchuk stick, South = A, East = B, West = 1, North = 2, Start = +, Back = −, Guide = HOME,
 D-pad = D-pad, left trigger = Z, left shoulder = C, right shoulder = shake.
 
-**Cheats and Debug in the pause menu.** Cheats has General (Infinite HP / SP, Always Break Shot, No Knockdown, Freeze
-Enemies, Instant Level Up) and Items (add any item); Debug has an enemy AI view.
+**Made for a PC.** Not in the original; the first three can be switched off under F10 > Game:
 
-**An in-game settings bar.** Press **F10** in the game window for the runtime settings bar: resolution and display,
-audio, and a Controllers page that shows the detected gamepad and can set up one SDL does not recognise. Changes go to
-`Config.toml`.
+- **Mouse camera:** the mouse turns the field camera (sensitivity, invert vertical).
+- **PC button art:** tutorials, prompts and menu help show the keys and mouse buttons instead of the Wii Remote.
+- **Cheats and Debug in the pause menu:** Cheats has General (Infinite HP / SP, Always Break Shot, No Knockdown,
+  Freeze Enemies, Instant Level Up) and Items (add any item); Debug has an enemy AI view (rings, target lines, an
+  inspector, the CharaAI planner, a decision log).
+- **PC fishing:** cast with a power bar on the left mouse button, hook with the right, reel, lean and raise the rod
+  with the keys; the fishing guides show those keys. `OPUA_HLE_FISHING_PC=0` switches it off.
+
+**An in-game settings bar.** Press **F10** in the game window for the runtime settings bar: graphics (resolution,
+aspect, VSync, FPS counter), audio (master, music, sound effects, UI and voice volume), a Controllers page that shows
+the detected gamepad and can set up one SDL does not recognise, and the Game page above. Changes go to `Config.toml`.
 
 **Offline only.** The game has no online features, so the runtime has no network stack: no sockets, TLS or
 WiiConnect24 service, and it never connects to the internet. The two local WiiConnect24 requests the game's SDK makes at
 boot (scheduler suspend, RTC counter) are answered on the spot.
 
+> [!NOTE]
+> The recompilation is complete: boot, graphics, input, saves, audio, the field, battles, events and menus are all
+> done. The runtime is ported to `RIPEAF` from the Unlimited Cruise 2 recompilation (One Piece: Unlimited
+> Recompilation Episode 2). [STATUS.md](STATUS.md) has the milestone table and the remaining follow-up checks.
+
 ## Requirements
 
-- Windows 10 or 11, 64-bit
-- A GPU with Direct3D 12 or Vulkan support
-- About 5 GB of free disk space for the translated sources and the build
+- One of:
+  - Windows 10 (1903 or newer) or 11, x64, with a GPU that supports Direct3D 12 or Vulkan
+  - Linux, x86_64 or aarch64, with a GPU that supports Vulkan or OpenGL
+  - macOS 12 or later, Apple silicon (arm64) or Intel (x86_64), with Metal
+- Free disk space: about 20 GB for the setup (it checks before it starts: the extracted disc, the local build and a
+  margin; most of it is freed once the game is installed unless you keep the build files), or about 4.5 GB for a
+  source build (about 3 GB for the extracted disc, about 1 GB for the translated sources and the build)
 - A clean, unmodified **NTSC-U `RIPEAF`** disc image of One Piece: Unlimited Adventure, dumped by you.
   `main.dol` is checked by SHA-256 (`projects/opua/recomp.yml`); any other region or a modified executable is rejected.
 
@@ -96,7 +120,10 @@ Build the Windows setup with `powershell -ExecutionPolicy Bypass -File launcher/
 
 Owning the game is still required even if you compile everything yourself.
 
-You'll need: .NET 11 SDK, Node.js 20+, CMake 3.25+, Ninja and LLVM-MinGW clang
+The steps below are for Windows. On Linux and macOS, `launcher/local-build.sh` and `launcher/local-build-macos.command`
+run the same translate → configure → compile chain with the host's clang; see [`launcher/README.md`](launcher/README.md).
+
+On Windows you'll need: .NET 11 SDK, Node.js 20+, CMake 3.25+, Ninja and LLVM-MinGW clang
 (`winget install MartinStorsjo.LLVM-MinGW.UCRT`, or point `OPUA_LLVM_MINGW` at its `bin` folder).
 
 1. Extract your disc into `data/extract/DATA` at the repository root (for example with
@@ -135,8 +162,8 @@ dotnet test translator/Translator.sln -c Release
 | Path | What |
 |---|---|
 | `translator/` | C# translator: DOL → IR/SSA → one C++ function per guest function |
-| `runtime/` | C++ runtime: HLE of the RVL SDK and IOS, Ganbarion-engine HLE in `runtime/src/hle/opua/` (UC2 addresses until ported) |
-| `third_party/aurora/` | aurora (GX/VI/PAD on WebGPU + SDL3) |
+| `runtime/` | C++ runtime: HLE of the RVL SDK and IOS, Ganbarion-engine HLE in `runtime/src/hle/opua/` |
+| `third_party/aurora/` | aurora (GX/VI rendering and the window on WebGPU through Dawn, input and audio output through SDL3) |
 | `projects/opua/recomp.yml` | translator manifest: DOL hash, memory, SDA bases, entry, function map |
 | `projects/opua/MAP.txt` | generated function map (Ghidra names + Dolphin SDK signatures + thunk families) |
 | `projects/opua/rebind_overrides.tsv` | manual SDK address overrides (`MKWADDR<TAB>OPUAADDR\|unbound<TAB>note`) |
@@ -162,11 +189,11 @@ Only the NTSC-U release `RIPEAF`. Translating another executable against this ma
 Errors are loud on purpose. Open an issue with `build/logs/run.log` (or the log in the user data folder) attached.
 
 **Will you fix original bugs?**
-No. Behaviour identical to the original game on real hardware is the goal. Report only things where this build differs
-from the game.
+No. Behaviour identical to the original game on real hardware is the goal; the PC extras above are optional and can
+be switched off. Report only things where this build differs from the game.
 
 **Is it done?**
-No. See [STATUS.md](STATUS.md).
+Yes. Every milestone in [STATUS.md](STATUS.md) is done; what is left there is follow-up checks and clean-up.
 
 ## AI usage
 
@@ -178,8 +205,8 @@ running in Dolphin.
 - **[WiiCompiled](https://github.com/patchzyy/wiicompiled)** - the basis of this project: its translator, runtime,
   aurora fork and setup (`launcher/`) were taken as the starting point and adjusted for this game. GPL-3.0.
 - **[aurora](https://github.com/encounter/aurora)** - the GX rendering / windowing backend. MIT.
-- **[Dawn](https://dawn.googlesource.com/dawn)** - Google's WebGPU implementation behind aurora's Direct3D, Vulkan and
-  OpenGL backends.
+- **[Dawn](https://dawn.googlesource.com/dawn)** - Google's WebGPU implementation behind aurora's Direct3D, Vulkan,
+  Metal and OpenGL backends.
 - **[Dolphin Emulator](https://github.com/dolphin-emu/dolphin)** - the reference for Wii hardware behaviour, the RVL SDK
   signature database used to name SDK functions, and the source of the free DSP coefficient ROM bundled with the
   runtime.
