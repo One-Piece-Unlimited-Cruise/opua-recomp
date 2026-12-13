@@ -3,6 +3,11 @@
 The hand-off between sessions. Read this first; update it last. One iteration of the loop is described in
 [LOOP.md](LOOP.md). Measured numbers live in the metrics block below (rewritten by `node programs/Recomp/tools/status.mjs`).
 
+**Release 1.0.1 (2026-12-13, tag `v1.0.1`).** Cheats > General gets a sixth switch, Instant Level Up (every skill level
+needs 1 XP, so each skill-XP award levels the skill once; the max and skill-level-limit gates stay), ported from the
+Unlimited Cruise recompilations onto RIPEAF's GetExpNeed 8002A848 (entry below). Not yet seen: a level-up from a real
+enemy hit (the runs drive the game's own award 8002992C with a built hit).
+
 **Release 1.0.0 (2026-12-11, tag `v1.0.0`).** The pause menu gets a Debug row with the Enemy AI view (Debug > AI:
 mob / zone rings, target lines, inspector, CharaAI planner, decision log; the mob side is not checked on live field enemies
 yet). Right click is back again in the camp menu, Development and the camp Yes / No boxes, and leaves the camp list.
@@ -74,6 +79,18 @@ the last / first row flips the page. A opens the game's count window as "Add how
 which grants through CharaManager::GrantItemById 800186E4 (cm, id, n, 0, 1); cells show the owned count. B goes back
 to the Cheats list, + closes the menu. The close callback is a native at the slot 0x80003FF0 (projects/opua/native_entries.tsv). Vault
 entities/items. Seen: Heal Drink x3 granted, shown 3 in the game's Item page with New!.
+
+**Cheats > General > Instant Level Up, for OPUA (2026-12-13).** Ported from the UC1 / UC2 recompilations onto RIPEAF's own
+skill XP code (vault entities/skill-leveling; UC2's getters 800748A8 / 800748D8 have no byte match here). `dev_pages.cpp`
+wraps GetExpNeed 8002A848 (param = chara +0xB4, slot, level: u16 of chara/exp_<chara>.bin, 8 slots x 9 needs) and
+answers 1 for any need above 1 except the unused-slot marker 255 (the 8-slot count at 801265B4 skips 255), so every award
+of the award 8002992C (+1 XP per hit, callers 8002647C, 80026C84) levels the skill once; the max and skill-level-limit
+gates stay. General has 6 rows. Test aids: `OPUA_CHEATS=levelup`, `OPUA_TRACE_SKILLXP=1` (=all: every GetExpNeed call),
+`OPUA_SKILLXP_SELFTEST=<s>[,<gap>]` (drives the real award with a built hit on the first equipped slot). Needed
+`build.ps1 -Stage translate`. Seen on a continued save (camp, Zoro; build/logs/levelup_evidence): off, 10 awards left slot 0
+at level 2 (XP 1 -> 10, need 30); on, 2 -> 3 -> 4 -> 5 (needs 30 / 40 / 60 answered 1), then the award returns 0 at the
+skill level limit 5; switched on from the menu (PLUS, UP UP, A, A, DOWN x5, A; run_79 / run_86.png shows [ON]) the same.
+Save files unchanged (MD5). Not yet seen: a level-up from a real enemy hit (no scripted run reaches field enemies yet).
 
 **Right click = back in the camp (2026-12-11).** The 2026-12-10 lock-on change wrapped 8000F364 as "mode 8" and counted it as field camera; it is mode 9, the camp menu camera (BattleCamera_SetMode 80009158 gives modes 7 and 8 the same row, 8000DB50). So the camp menu, Development and the camp Yes / No boxes used the field scheme (right click = Remote shake, Esc = +). The wrapper is gone; mode 9 is "ui" again and right click is B. The camp list only moves the cursor to Back on B, so `OpuaInput_CampMenuPad` (wrapper on 800F9C8C) also fires Back (800FC82C) on a right-click press (`OPUA_HLE_RCLICK_BACK=0` off). Runs: camp list closes, Development returns, "Save current data?" picks No (`build/logs/rmb_evidence`; vault `entities/camp-menu`). Not checked: Yes / No boxes outside the camp while a field camera runs (still the field scheme there).
 

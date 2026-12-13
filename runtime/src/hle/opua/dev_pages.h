@@ -49,5 +49,6 @@ bool InfiniteSp();
 bool AlwaysBreakShot();
 bool NoKnockdown();
 bool FreezeEnemies();
+bool InstantLevelUp();
 
 }  // namespace OpuaDev

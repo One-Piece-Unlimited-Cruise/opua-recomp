@@ -17,6 +17,8 @@
 //   Freeze Enemies     enemies stop where they are: the EnemyManager stop byte *(0x8044A188) + 0xC58 that the game sets
 //                     during a character change (EnemyObj::TaskUpdate 8008e614 skips AI and motion while it is set),
 //                     written 1 every frame while on and 0 once when switched off. OPUA has no EnemyStop native.
+//   Instant Level Up   every skill level needs 1 XP, so each skill-XP award levels the skill once: GetExpNeed 8002a848
+//                     answers 1 for any need above 1 except the unused-slot marker 255 (see the section below).
 #include "dev_pages.h"
 
 #include "ai_view.h"
@@ -39,13 +41,14 @@ using OpuaGuest::Call;
 constexpr uint32_t kOn = 0xFFE25A, kOff = 0x9FB4C4;  // ON / OFF colours
 constexpr uint32_t kCharaManagerPtr = 0x80449FD8, kEnemyManagerPtr = 0x8044A188;
 
-bool g_infiniteHp = false, g_infiniteSp = false, g_alwaysBreakShot = false, g_noKnockdown = false, g_freeze = false;
+bool g_infiniteHp = false, g_infiniteSp = false, g_alwaysBreakShot = false, g_noKnockdown = false, g_freeze = false,
+     g_instantLevelUp = false;
 bool g_wasFreeze = false;
 
 bool GuestPtr(uint32_t p) { return (p >= 0x80000000u && p < 0x81800000u) || (p >= 0x90000000u && p < 0x94000000u); }
 uint32_t Deref(uint32_t p) { return GuestPtr(p) ? Memory::Read32(p) : 0; }
 
-// Test aid: OPUA_CHEATS=hp,sp,break,knockdown,freeze switches cheats on from the start.
+// Test aid: OPUA_CHEATS=hp,sp,break,knockdown,freeze,levelup switches cheats on from the start.
 void InitFromEnv() {
     static bool done = false;
     if (done) return;
@@ -58,6 +61,7 @@ void InitFromEnv() {
     g_alwaysBreakShot = s.find("break") != std::string::npos;
     g_noKnockdown = s.find("knockdown") != std::string::npos;
     g_freeze = s.find("freeze") != std::string::npos;
+    g_instantLevelUp = s.find("levelup") != std::string::npos;
 }
 
 uint32_t Leader() { return Deref(Deref(kCharaManagerPtr) + 0x8C); }
@@ -91,6 +95,8 @@ std::vector<Row> GeneralRows(const CpuContext&) {
                          [](const CpuContext&) { g_alwaysBreakShot = !g_alwaysBreakShot; }));
     rows.push_back(OnOff("No Knockdown", "Attacks never knock you down.", g_noKnockdown, [](const CpuContext&) { g_noKnockdown = !g_noKnockdown; }));
     rows.push_back(OnOff("Freeze Enemies", "Enemies stop where they are.", g_freeze, [](const CpuContext&) { g_freeze = !g_freeze; }));
+    rows.push_back(OnOff("Instant Level Up", "Skills need only 1 XP per level.", g_instantLevelUp,
+                         [](const CpuContext&) { g_instantLevelUp = !g_instantLevelUp; }));
     return rows;
 }
 
@@ -155,7 +161,7 @@ std::vector<Row> CheatsRows(const CpuContext&) {
     std::vector<Row> rows;
     Row general;
     general.label = "General";
-    general.desc = "HP, SP, Break Shot, knockdowns and enemies.";
+    general.desc = "HP, SP, Break Shot, knockdowns, enemies and skill levels.";
     general.open = [] {
         auto p = std::make_shared<Page>();
         p->title = "General";
@@ -210,6 +216,7 @@ bool InfiniteSp() { InitFromEnv(); return g_infiniteSp; }
 bool AlwaysBreakShot() { InitFromEnv(); return g_alwaysBreakShot; }
 bool NoKnockdown() { InitFromEnv(); return g_noKnockdown; }
 bool FreezeEnemies() { InitFromEnv(); return g_freeze; }
+bool InstantLevelUp() { InitFromEnv(); return g_instantLevelUp; }
 
 void Tick() {
     InitFromEnv();
@@ -325,11 +332,106 @@ extern "C" void OpuaDev_EnemyTaskUpdate(CpuContext* ctx) {
 }
 REGISTER_NATIVE_WRAPPER_AS(0x8008E614, OpuaDev_EnemyTaskUpdate, "OpuaDev_EnemyTaskUpdate");
 
+// --- Instant Level Up -------------------------------------------------------------------------------------------------
+// The award 8002992c (chara r3, target r4, hit r5; called at 8002647c and 80026c84) gives a skill slot one XP per hit
+// on a target whose +0x10 is 1 or 8 with HP above 0: slot = byte +2 of the hit's type-3 entry (80069c10), gated by the
+// equipped mask chara +0x4D0 (8002752c), level u8 chara +0x400 + slot * 2 below the max u8 +0x401 + slot * 2 and below
+// the skill level limit (801256cc). XP is a PlayStatus at chara +0x410 + slot * 0x18 (20.12; +1.0 through
+// SetCurrentFixed 800180e0). When XP >= GetExpNeed 8002a848 (param = chara +0xB4 r3, slot r4, level r5: the u16 at
+// exp_<chara>.bin + slot * 18 + (level - 1) * 2, 0 while the table pointer param +8 = chara +0x748 is null) the level
+// goes up by one and XP back to 0. GetExpNeed's other callers: the skill menu (bl at 800bd300) and an 8-slot loop that
+// skips slots whose need is 255 (bl at 801265b4; rows of 255 are unused slots). With the switch on, any need above 1
+// except the 255 marker answers 1, so every award levels the skill once; the max and limit gates are untouched.
+// OPUA_TRACE_SKILLXP=1 logs the award's GetExpNeed calls and each award that changed a level or XP (=all: every
+// GetExpNeed call). OPUA_SKILLXP_SELFTEST=<s> drives the real award with a built hit (see SkillXpSelfTest).
+namespace {
+constexpr uint32_t kGetExpNeed = 0x8002A848, kAwardSkillXp = 0x8002992C, kAwardNeedReturn = 0x80029A94,
+                   kSkillLevelLimit = 0x801256CC;  // the award's limit gate: level < this (byte +0x35 of the record 8002ce38 returns)
+int TraceSkillXp() {
+    static const int on = [] { const char* v = std::getenv("OPUA_TRACE_SKILLXP"); return !v ? 0 : std::strcmp(v, "all") == 0 ? 2 : 1; }();
+    return on;
+}
+uint32_t SkillLevel(uint32_t chara, uint32_t slot) { return Memory::Read8(chara + 0x400 + slot * 2); }
+uint32_t SkillMaxLevel(uint32_t chara, uint32_t slot) { return Memory::Read8(chara + 0x401 + slot * 2); }
+int32_t SkillXp(uint32_t chara, uint32_t slot) { return static_cast<int32_t>(Memory::Read32(chara + 0x410 + slot * 0x18 + 4)) >> 12; }
+
+// OPUA_SKILLXP_SELFTEST=<s>[,<gap>]: <s> seconds after the leader's first Break Shot update, and <gap> s (default 6)
+// later once more, the leader gets 5 awards on the first equipped slot below its max level, through the game's own award 8002992c with a built hit: target +0x10 = 1 (enemy),
+// target +0x30 = leader +0x30 (so the target's HP is the leader's), hit {count 1, types [3], values [rec]}, rec +2 = slot.
+// The log shows level, XP and the table need before and after each award.
+void SkillXpSelfTest(const CpuContext& c, uint32_t leader) {
+    static const char* env = std::getenv("OPUA_SKILLXP_SELFTEST");
+    if (!env) return;
+    static const double at = std::atof(env);
+    static const double gap = std::strchr(env, ',') ? std::atof(std::strchr(env, ',') + 1) : 6.0;
+    static int frames = 0, done = 0;
+    if (done >= 2 || ++frames < static_cast<int>((at + gap * done) * 60.0)) return;
+    ++done;
+    const uint32_t mask = Memory::Read32(leader + 0x4D0);
+    int slot = -1;
+    for (uint32_t s = 0; s < 8 && slot < 0; ++s)
+        if (((mask >> s) & 1) && SkillLevel(leader, s) < SkillMaxLevel(leader, s)) slot = static_cast<int>(s);
+    RT_LOG(RT_TAG_HLE) << "[opua] skill xp selftest " << done << ": switch=" << OpuaDev::InstantLevelUp() << " equipped mask 0x"
+                       << std::hex << mask << std::dec << " +0xBC=" << Memory::Read32(leader + 0xBC) << " +0x6C=" << Memory::Read32(leader + 0x6C)
+                       << " +0x70=" << Memory::Read32(leader + 0x70) << " skill level limit " << OpuaGuest::Call(c, kSkillLevelLimit)
+                       << " slot " << slot << std::endl;
+    if (slot < 0) return;
+    const uint32_t s = static_cast<uint32_t>(slot);
+    for (int i = 0; i < 5; ++i) {
+        const uint32_t base = OpuaGuest::ScratchBelow(c, 0x100);
+        for (uint32_t k = 0; k < 0x100; k += 4) Memory::Write32(base + k, 0);
+        const uint32_t target = base, hit = base + 0x80, types = base + 0x90, values = base + 0x94, rec = base + 0xA0;
+        Memory::Write32(target + 0x10, 1);
+        Memory::Write32(target + 0x30, Memory::Read32(leader + 0x30));
+        Memory::Write32(hit + 0, 1);
+        Memory::Write32(hit + 4, types);
+        Memory::Write32(hit + 8, values);
+        Memory::Write32(types, 3);
+        Memory::Write32(values, rec);
+        Memory::Write8(rec + 2, static_cast<uint8_t>(s));
+        const uint32_t lv0 = SkillLevel(leader, s);
+        const int32_t xp0 = SkillXp(leader, s);
+        const uint32_t need = OpuaGuest::CallBase(c, kGetExpNeed, {leader + 0xB4, s, lv0}) & 0xFFFF;
+        const uint32_t r = OpuaGuest::Call(c, kAwardSkillXp, {leader, target, hit});
+        RT_LOG(RT_TAG_HLE) << "[opua] skill xp selftest " << done << " award " << i + 1 << ": slot " << s << " level " << lv0 << " -> "
+                           << SkillLevel(leader, s) << " (max " << SkillMaxLevel(leader, s) << "), xp " << xp0 << " -> " << SkillXp(leader, s)
+                           << ", table need " << need << ", award returned " << r << std::endl;
+    }
+}
+}  // namespace
+
+extern "C" void OpuaDev_GetExpNeed(CpuContext* ctx) {  // (param = chara + 0xB4, slot, level) -> u16 need
+    const uint32_t slot = ctx->gpr[4], level = ctx->gpr[5], lr = ctx->lr;
+    GuestFunctions::NextTranslation(kGetExpNeed)(ctx);
+    const uint32_t need = ctx->gpr[3];
+    if (OpuaDev::InstantLevelUp() && need > 1 && need != 0xFF) ctx->gpr[3] = 1;
+    if (TraceSkillXp() == 2 || (TraceSkillXp() && lr == kAwardNeedReturn))
+        RT_LOG(RT_TAG_HLE) << "[opua] skill xp: GetExpNeed slot " << slot << " level " << level << " need " << need << " -> " << ctx->gpr[3]
+                           << (OpuaDev::InstantLevelUp() ? " (Instant Level Up)" : "") << " lr 0x" << std::hex << lr << std::dec << std::endl;
+}
+REGISTER_NATIVE_WRAPPER_AS(0x8002A848, OpuaDev_GetExpNeed, "OpuaDev_GetExpNeed");
+
+extern "C" void OpuaDev_AwardSkillXp(CpuContext* ctx) {  // (chara, target, hit) -> 1 when XP was awarded
+    if (!TraceSkillXp()) { GuestFunctions::NextTranslation(kAwardSkillXp)(ctx); return; }
+    const uint32_t chara = ctx->gpr[3];
+    uint32_t lv[8] = {};
+    int32_t xp[8] = {};
+    const bool ok = OpuaDev::GuestPtr(chara);
+    if (ok) for (uint32_t s = 0; s < 8; ++s) { lv[s] = SkillLevel(chara, s); xp[s] = SkillXp(chara, s); }
+    GuestFunctions::NextTranslation(kAwardSkillXp)(ctx);
+    if (!ok) return;
+    for (uint32_t s = 0; s < 8; ++s)
+        if (SkillLevel(chara, s) != lv[s] || SkillXp(chara, s) != xp[s])
+            RT_LOG(RT_TAG_HLE) << "[opua] skill xp: award chara 0x" << std::hex << chara << std::dec << " slot " << s << " level " << lv[s] << " -> "
+                               << SkillLevel(chara, s) << ", xp " << xp[s] << " -> " << SkillXp(chara, s) << std::endl;
+}
+REGISTER_NATIVE_WRAPPER_AS(0x8002992C, OpuaDev_AwardSkillXp, "OpuaDev_AwardSkillXp");
+
 // --- Always Break Shot ------------------------------------------------------------------------------------------------
 extern "C" void OpuaDev_BreakShotUpdate(CpuContext* ctx) {
     const uint32_t bs = ctx->gpr[3];
     const uint32_t leader = OpuaDev::Leader();
-    if (OpuaDev::GuestPtr(leader) && bs == leader + 0x6B8) { try { SelfTest(*ctx, leader); } catch (...) {} }
+    if (OpuaDev::GuestPtr(leader) && bs == leader + 0x6B8) { try { SelfTest(*ctx, leader); SkillXpSelfTest(*ctx, leader); } catch (...) {} }
     if (OpuaDev::AlwaysBreakShot() && OpuaDev::GuestPtr(leader) && bs == leader + 0x6B8 && Memory::Read8(bs + 6)) {
         const uint32_t count = std::min<uint32_t>(Memory::Read32(bs + 8), 8);
         if (count > 0) {

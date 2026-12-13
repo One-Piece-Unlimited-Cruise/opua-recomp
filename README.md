@@ -56,6 +56,9 @@ In menus and windows the layout switches to menu use (WASD moves the cursor, Esc
 Gamepad: left stick = Nunchuk stick, South = A, East = B, West = 1, North = 2, Start = +, Back = −, Guide = HOME,
 D-pad = D-pad, left trigger = Z, left shoulder = C, right shoulder = shake.
 
+**Cheats and Debug in the pause menu.** Cheats has General (Infinite HP / SP, Always Break Shot, No Knockdown, Freeze
+Enemies, Instant Level Up) and Items (add any item); Debug has an enemy AI view.
+
 **An in-game settings bar.** Press **F10** in the game window for the runtime settings bar: resolution and display,
 audio, and a Controllers page that shows the detected gamepad and can set up one SDL does not recognise. Changes go to
 `Config.toml`.
