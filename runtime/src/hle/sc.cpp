@@ -11,6 +11,10 @@
 #include "runtime_config.h"
 #include "aurora_events.h"
 #include "runtime_log.h"
+#include "abi_bridge.h"
+#include "guest_function_imports.h"
+
+bool NandProcessPendingCallbacks(CpuContext* cpu, int maxToProcess);
 
 namespace {
 
@@ -36,18 +40,28 @@ uint32_t LookupProductRegion(uint32_t table, uint32_t stride, uint32_t count,
 
 } // namespace
 
-// SCCheckStatus is polled in OSInit's busy loop (while(SCCheckStatus()==1) waits on async SYSCONF
-// load via NAND IPC); we have no async IPC callbacks, so return 0 (SUCCESS) immediately.
-
-// 0x801B0220 -> SCCheckStatus()
-// Returns: 0 = success, 1 = busy, 2 = error
-extern "C" uint32_t SCCheckStatus_HLE()
+// Ported from the One Piece Unlimited Cruise recompilation (shared vault: synthesis/shared-hle-runtime).
+// The game polls while (SCCheckStatus() == 1) after SCInit. SCInit's async NAND chain reads /shared2/sys/SYSCONF
+// and leaves the status at 3; only SCCheckStatus turns 3 into 0, and that step calls ParseConfBuf, which builds the
+// item index every SCFind* reads. The NAND HLE finishes each step at once but only queues the guest callback, so
+// this wrapper drains that queue and then runs the game's own SCCheckStatus. Returning 0 without the parse (the
+// upstream stub) left SCGetLanguage without IPL.LNG, so the game always ran in English.
+// Returns 0 = ready, 1 = busy, 2 = init failed.
+extern "C" void SCCheckStatus_Wrapper(CpuContext* ctx)
 {
-    // Return 0 (success) immediately to avoid infinite busy-wait in OSInit
-    return 0;
+    constexpr uint32_t kBusy = 1;
+    constexpr int kMaxPumps = 64;
+    for (int pump = 0; pump < kMaxPumps; ++pump) {
+        NandProcessPendingCallbacks(ctx, 64);
+        GuestFunctions::NextTranslation(0x8030A78C /*mkw:801B0220*/)(ctx);
+        if (ctx->gpr[3] != kBusy) {
+            return;
+        }
+    }
+    RT_LOGF(RT_TAG_HLE, "SCCheckStatus: SYSCONF load still busy after %d pumps\n", kMaxPumps);
 }
 
-PPC_NATIVE_OVERRIDE(8030A78C /*mkw:801B0220*/, SCCheckStatus_HLE, uint32_t, (), ());
+REGISTER_NATIVE_WRAPPER_AS(0x8030A78C /*mkw:801B0220*/, SCCheckStatus_Wrapper, "SCCheckStatus_Wrapper");
 
 // 0x801B1BE4 -> SCGetAspectRatio()
 // Returns: 0 = 4:3, 1 = 16:9
