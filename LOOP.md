@@ -11,7 +11,9 @@ candidate only, never evidence for OPUA until confirmed in Ghidra project `opua`
 
 ## Starting the loop
 
-In a Claude Code session in this repo (Ghidra running with project `opua`):
+In a Claude Code session in this repo. Ghidra does not have to be running: when `list_instances` has no `opua`,
+the session (or the worker that needs Ghidra) starts it on the project as `.claude/ghidra-mcp/project.md`
+"Starting Ghidra" says.
 
 ```text
 /loop Run one iteration of programs/Recomp/LOOP.md for One Piece: Recompiled Adventure.
