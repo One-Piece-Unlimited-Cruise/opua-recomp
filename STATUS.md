@@ -3,6 +3,14 @@
 The hand-off between sessions. Read this first; update it last. One iteration of the loop is described in
 [LOOP.md](LOOP.md). Measured numbers live in the metrics block below (rewritten by `node programs/Recomp/tools/status.mjs`).
 
+**Release 1.1.0 (2026-12-17, tag `v1.1.0`).** With a pickaxe or a bug net in the hand, holding the right mouse
+button (or L) and dragging swings it: down is the overhead swing, sideways the side swings, a click the overhead swing,
+and the camera holds still while the button is held (ported from the Unlimited Cruise recompilations; OPUA_TEST_TOOL_ITEM
+and OPUA_TRACE_INPUT for scripted tests). Aurora's "Disable copy filter" now also covers texture copies, which removes
+the blurred top-left quarter of the screen that the bloom prerender (8009BB78) pasted back from a filtered full-frame
+copy. SDK HLE fixes from the shared fix matrix: SCCheckStatus runs after the NAND callbacks are pumped, and the pixel-mode
+HLEs mirror cmode0/cmode1 into __GXData.
+
 **Release 1.0.1 (2026-12-13, tag `v1.0.1`).** Cheats > General gets a sixth switch, Instant Level Up (every skill level
 needs 1 XP, so each skill-XP award levels the skill once; the max and skill-level-limit gates stay), ported from the
 Unlimited Cruise recompilations onto RIPEAF's GetExpNeed 8002A848 (entry below). Not yet seen: a level-up from a real
