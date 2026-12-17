@@ -41,8 +41,10 @@
 //             camera ([game] mouse_camera; see "Mouse camera" below); menus free it, Alt held frees it.
 //             Fishing: while the rod is out fishing_pc.cpp owns A, B, D-pad Right and the accelerometer (the Play app's
 //             Simple-input fishing keys: LMB cast / reel, RMB hook, A / D lean, W raise, Space reel in / rod away).
-//             Not ported: its tool swings
-//             (pickaxe / net drag gestures: UC2 hooks, OPUA's tool code is not traced) and its viewer-only keys.
+//             Tools: with a pickaxe / net in the hand, RMB / L held turns a mouse drag into one swing per stroke
+//             (down = overhead, sideways = the side swings; a click = overhead) and the camera holds still while the
+//             key is held ("Held tools" below; ported from the UC1 / UC2 recompilations). Not ported: the Play app's
+//             viewer-only keys.
 //             Input is ignored while the runtime overlay blocks input.
 //   gamepad   first SDL gamepad: South=A East=B West=1 North=2 Start=+ Back=- Guide=HOME, D-pad, left stick,
 //             left trigger=Z left shoulder=C, right shoulder=shake
@@ -283,6 +285,7 @@ struct KbSample {
     uint32_t hold = 0;
     float sx = 0, sy = 0;
     bool shake = false, shakePulse = false, nunchukShake = false;
+    bool toolKey = false;           // the shake key (RMB / L) held in the field: a held tool's drag swing
     double mousePxX = 0, mousePxY = 0;  // mouse movement this frame, pixels
 };
 constexpr double kLookRadPerPx = 0.0025;   // controller.js LOOK_RAD_PER_PX
@@ -346,6 +349,7 @@ KbSample ReadKeyboard(bool ui, const std::array<bool, kCodeCount>& scriptKeys, i
     s.sx = x;
     s.sy = y;
     s.shake = mouseShake && !ui;
+    s.toolKey = h(Shake) && !ui;
     s.shakePulse = m.shake;
     s.nunchukShake = h(Struggle);
     s.mousePxX = kb.mouseDx;
@@ -482,6 +486,7 @@ struct Sample {
     uint32_t hold = 0;
     float sx = 0, sy = 0;
     bool shake = false, shakePulse = false, nunchukShake = false;
+    bool toolKey = false, padShake = false;   // see KbSample::toolKey; padShake = the gamepad's right shoulder
     bool ui = false;
     bool scriptMouse = false;   // an OPUA_INPUT_SCRIPT MDX / MDY event moved the mouse this frame
     double mousePxX = 0, mousePxY = 0;
@@ -528,6 +533,7 @@ Sample Poll() {
     s.shake |= k.shake;
     s.shakePulse |= k.shakePulse;
     s.nunchukShake |= k.nunchukShake;
+    s.toolKey = k.toolKey;
     s.mousePxX = k.mousePxX;
     s.mousePxY = k.mousePxY;
 
@@ -546,7 +552,7 @@ Sample Poll() {
         if (b(SDL_GAMEPAD_BUTTON_DPAD_LEFT)) s.hold |= kLeft;
         if (b(SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) s.hold |= kRight;
         if (b(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER)) s.hold |= kC;
-        if (b(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) s.shake = true;
+        if (b(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)) { s.shake = true; s.padShake = true; }
         if (SDL_GetGamepadAxis(g.pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 16000) s.hold |= kZ;
         const float ax = SDL_GetGamepadAxis(g.pad, SDL_GAMEPAD_AXIS_LEFTX) / 32767.0f;
         const float ay = -SDL_GetGamepadAxis(g.pad, SDL_GAMEPAD_AXIS_LEFTY) / 32767.0f;
@@ -569,6 +575,115 @@ float ReadF32(uint32_t at) {
     float v;
     std::memcpy(&v, &bits, 4);
     return v;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Held tools: the pickaxe and the bug nets (ported from the UC1 / UC2 recompilations' ToolFrame). In the hand they
+// swing on a WiiMotion gesture, not on a button: TOOL_GESTURE_NOTES. The held 6 Hz shake of the scheme trips the
+// detectors at random, so while a tool is in the hand the shake key sends one clean gesture per stroke instead:
+//   hold RMB (or L) and drag the mouse top to bottom: the 40 ms tip pull (0, +2.6, -1) g (OpuaFishing::RodJerk, the
+//     fishing hook) -> detector 0 -> the overhead swing;
+//   hold RMB and drag sideways: 15 ms at (+-0.8, -1, 1.5) g -> the sideways swings;
+//   a click (released within 20 frames without a stroke) or the gamepad's right shoulder: the overhead swing.
+// One swing per stroke: a long drag swings once; an upward drag rearms the overhead swing (chopping: down, up, down),
+// a sideways swing rearms the other side (sweeping back and forth), a new press rearms all. While the key is held the
+// camera holds still (MouseCameraFrame toolDrag); without it the mouse turns the camera as usual.
+// ---------------------------------------------------------------------------------------------------------------
+constexpr int kToolStrokePx = 40, kToolClickFrames = 20, kToolCooldown = 10;
+
+struct Tool {
+    OpuaFishing::MotionSource motion;
+    bool keyPrev = false, padPrev = false, stroked = false;
+    bool armed[4] = {true, true, true, true};  // per swing: a stroke fires once until it is rearmed
+    double ax = 0, ay = 0;
+    int pressFrames = 0, cooldown = 0;
+    uint32_t lastHeld = 0;
+    std::vector<OpuaFishing::V3> acc;
+} tool;
+
+// The pickaxe / net in the hand of the followed chara (BattleCamera +0x1C), 0 for none: its tool kind
+// (CharaObj::GetToolKind 80028f30 = *(chara + 0x730) + 0x54) is the tool's item id (items.md): 1 Enhanced Pickaxe,
+// 2 Pickaxe, 3 Enhanced Bug-Catcher Net, 4 Bug-Catcher Net (5..7 are the rods, which fishing_pc.cpp owns).
+constexpr uint32_t kFirstToolItem = 1, kLastToolItem = 4;
+uint32_t HeldTool() {
+    try {
+        const uint32_t cam = Memory::Read32(kBattleCameraPtr);
+        const uint32_t ch = GuestPtr(cam) ? Memory::Read32(cam + 0x1C) : 0;
+        const uint32_t tk = GuestPtr(ch) ? Memory::Read32(ch + 0x730) : 0;
+        const uint32_t id = GuestPtr(tk) ? Memory::Read32(tk + 0x54) : 0;
+        return id >= kFirstToolItem && id <= kLastToolItem ? id : 0;
+    } catch (...) {
+        return 0;
+    }
+}
+
+// 1 overhead, 2 sideways with x < 0, 3 sideways with x > 0.
+void ToolSwing(int rec) {
+    using OpuaFishing::Timeline;
+    if (rec == 1) tool.motion.Play(OpuaFishing::RodJerk());
+    else tool.motion.Play(Timeline{{15, {rec == 3 ? 0.8f : -0.8f, -1.0f, 1.5f}}});
+    tool.cooldown = kToolCooldown;
+    if (g.trace) RT_LOG(RT_TAG_HLE) << "[opua] tool: swing " << rec << " (held " << tool.lastHeld << ")" << std::endl;
+}
+
+// Per KPADRead: true while a tool is in the hand and the field has the controls; fills n samples (oldest first).
+bool ToolFrame(const Sample& s, int n) {
+    const uint32_t held = s.ui ? 0 : HeldTool();
+    if (held != tool.lastHeld) {
+        if (g.trace) RT_LOG(RT_TAG_HLE) << "[opua] tool: held " << held << std::endl;
+        tool.lastHeld = held;
+        tool.keyPrev = tool.padPrev = tool.stroked = false;
+        tool.ax = tool.ay = 0;
+    }
+    if (!held) return false;
+    if (tool.cooldown > 0 && !tool.motion.Playing()) tool.cooldown--;
+    const bool ready = !tool.motion.Playing() && tool.cooldown == 0;
+    if (s.toolKey && !tool.keyPrev) {
+        tool.ax = tool.ay = 0; tool.pressFrames = 0; tool.stroked = false;
+        for (bool& a : tool.armed) a = true;
+    }
+    auto fire = [&](int rec) {
+        ToolSwing(rec);
+        tool.stroked = true;
+        tool.armed[rec] = false;
+        if (rec == 2) tool.armed[3] = true;
+        if (rec == 3) tool.armed[2] = true;
+        tool.ax = tool.ay = 0;
+    };
+    if (s.toolKey) {
+        tool.pressFrames++;
+        tool.ax += s.mousePxX;
+        tool.ay += s.mousePxY;
+        const double adx = std::fabs(tool.ax), ady = std::fabs(tool.ay);
+        if (ady >= kToolStrokePx && ady > adx) {
+            if (tool.ay > 0) { if (ready && tool.armed[1]) fire(1); else if (!tool.armed[1]) tool.ax = tool.ay = 0; }
+            else { tool.armed[1] = true; tool.ax = tool.ay = 0; }   // the upstroke rearms
+        } else if (adx >= kToolStrokePx && adx > ady) {
+            const int rec = tool.ax > 0 ? 3 : 2;
+            if (ready && tool.armed[rec]) fire(rec);
+            else if (!tool.armed[rec]) tool.ax = tool.ay = 0;
+        }
+    } else if (tool.keyPrev && !tool.stroked && tool.pressFrames <= kToolClickFrames && ready) {
+        ToolSwing(1);
+    }
+    if (s.padShake && !tool.padPrev && ready) ToolSwing(1);
+    if (g.trace) {   // the leader's running action (ActionCtrl chara +0xC8, id +0x24; 0x12 = ItemUse, the swing)
+        static uint32_t lastAction = 0xFFFFFFFFu;
+        try {
+            const uint32_t cam = Memory::Read32(kBattleCameraPtr);
+            const uint32_t ch = GuestPtr(cam) ? Memory::Read32(cam + 0x1C) : 0;
+            const uint32_t act = GuestPtr(ch) ? Memory::Read32(ch + 0xC8 + 0x24) : 0xFFFFFFFFu;
+            if (act != lastAction) RT_LOG(RT_TAG_HLE) << "[opua] tool: leader action 0x" << std::hex << act << std::dec << std::endl;
+            lastAction = act;
+            if (s.toolKey != tool.keyPrev && GuestPtr(cam))   // the camera yaw when the swing key goes down / up
+                RT_LOG(RT_TAG_HLE) << "[opua] tool: key " << (s.toolKey ? "down" : "up") << ", camera yaw 0x" << std::hex
+                                   << (Memory::Read32(cam + 0x58) & 0xFFFFu) << std::dec << std::endl;
+        } catch (...) {}
+    }
+    tool.keyPrev = s.toolKey;
+    tool.padPrev = s.padShake;
+    tool.motion.Frame(n, tool.acc);
+    return true;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -612,7 +727,7 @@ struct MouseCam {
 // One frame's delta at a time: a delta the camera did not take (blend, recenter, a script camera) is dropped, not
 // saved up for later. The first frames after the capture starts are skipped (the switch to relative mode can report
 // the cursor's jump as motion).
-void MouseCameraFrame(const Sample& s) {
+void MouseCameraFrame(const Sample& s, bool toolDrag) {
     static bool wasCaptured = false;
     static int settle = 0;
     const bool captured = kb.captured.load(std::memory_order_relaxed);
@@ -621,6 +736,11 @@ void MouseCameraFrame(const Sample& s) {
     const bool on = !s.ui && RuntimeConfigFile::MouseCamera(true) && (captured || s.scriptMouse);
     mcam.dyaw = 0;
     mcam.dpitch = 0;
+    if (on && toolDrag) {   // the drag is the tool's swing (ToolFrame): the camera holds still, the held auto swing runs out
+        if (mcam.hold > 0) mcam.hold--;
+        mcam.fracYaw = mcam.fracPitch = 0;
+        return;
+    }
     if (!on) {
         mcam.hold = 0;
         mcam.fracYaw = mcam.fracPitch = 0;
@@ -729,6 +849,21 @@ extern "C" void OpuaMouseCam_SubjectUpdate(CpuContext* ctx) {
     GuestFunctions::NextTranslation(kSubjectUpdate)(ctx);
 }
 REGISTER_NATIVE_WRAPPER_AS(0x8000BEDC, OpuaMouseCam_SubjectUpdate, "OpuaMouseCam_SubjectUpdate");  /*uc2:804CC718*/
+
+// WiiMotion::Update(wm = r3) 8004b754 /*uc2:800269a0*/: traces (OPUA_TRACE_INPUT) every gesture byte (wm +0x1320) it
+// publishes while a pickaxe / net is in the hand, so a scripted swing shows whether the game took it.
+extern "C" void OpuaTool_WiiMotionUpdate(CpuContext* ctx) {
+    const uint32_t wm = ctx->gpr[3];
+    GuestFunctions::NextTranslation(0x8004B754)(ctx);
+    if (!g.trace || !tool.lastHeld) return;
+    try {
+        const uint32_t gesture = GuestPtr(wm) ? Memory::Read8(wm + 0x1320) : 0;
+        if (gesture)
+            RT_LOG(RT_TAG_HLE) << "[opua] tool: gesture " << gesture << " published (wm 0x" << std::hex << wm << std::dec
+                               << ", held " << tool.lastHeld << ")" << std::endl;
+    } catch (...) {}
+}
+REGISTER_NATIVE_WRAPPER_AS(0x8004B754, OpuaTool_WiiMotionUpdate, "OpuaTool_WiiMotionUpdate");
 
 // BattleCamera mode 7 update 8000db50 (table 80360394 entry 7; r3 = the BattleCamera): the lock-on camera.
 // LockOn::Update 800101f4 switches to it on a Z trigger with a target (BattleCamera_SetMode(cam, 7), chara +0x50 |=
@@ -898,13 +1033,19 @@ extern "C" int32_t KPADRead_OPUA(uint32_t chan, uint32_t buf, uint32_t length) {
         if (fo.right) hold |= kRight;
     }
 
-    MouseCameraFrame(s);
-    const Vec3 ra = RemoteAccel(s.shake && !fishing, s.shakePulse && !fishing, kb.frame);
+    // A held pickaxe / net owns the shake key and the accelerometer (ToolFrame). The mouse turns the camera unless the
+    // shake key is held: then its drag is the swing and the camera holds still.
+    const bool toolOn = !fishing && ToolFrame(s, n);
+    MouseCameraFrame(s, toolOn && s.toolKey);
+    const Vec3 ra = RemoteAccel(s.shake && !fishing && !toolOn, s.shakePulse && !fishing && !toolOn, kb.frame);
     const Vec3 na = NunchukAccel(s.nunchukShake, kb.frame);
     std::vector<Vec3> acc(static_cast<size_t>(n), ra);
     if (fishing)
         for (int i = 0; i < n; ++i)
             if (static_cast<size_t>(n - 1 - i) < fishAcc.size()) { const OpuaFishing::V3& f = fishAcc[n - 1 - i]; acc[i] = {f.x, f.y, f.z}; }
+    if (toolOn)
+        for (int i = 0; i < n; ++i)
+            if (static_cast<size_t>(n - 1 - i) < tool.acc.size()) { const OpuaFishing::V3& f = tool.acc[n - 1 - i]; acc[i] = {f.x, f.y, f.z}; }
     // acc_speed (+0x1C) is |acc - previous sample|; WiiMotion::AnalyzeSample reads it with acc_value (+0x18).
     static Vec3 prevAcc{0.f, -1.f, 0.f};
     std::vector<float> speed(static_cast<size_t>(n), 0.f);

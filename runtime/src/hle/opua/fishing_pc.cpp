@@ -199,6 +199,8 @@ REGISTER_NATIVE_WRAPPER_AS(0x800519D4, OpuaFishing_Update, "OpuaFishing_Update")
 // points to its 16-byte entries {u32 item id, u8 present at +4, u32 +8, u32 +0xC: the 8003d1e8 params, item 7's rod /
 // line rows}, index set * 3 + slot (8005477c -> 8003ed40); the current set from 800547ec (pallet). Item 7's known bit (2 bits an id at *(0x8044A048) + 0x28 + id / 4)
 // lets fishing points count. ^[inferred layout: Ghidra opua 80020f3c, 80028890, 8003ed40]
+// OPUA_TEST_TOOL_ITEM=<id> (off by default) puts that item in slot 0 instead, e.g. 2 = Pickaxe, 4 = Bug-Catcher Net
+// (items.md; the tool swing test of wiimote_opua.cpp).
 extern "C" void OpuaFishing_ToolSelectCheck(CpuContext* ctx) {
     static bool done = false;
     // OPUA_TRACE_FISHING: the leader's position (CharaObj::GetPosition: posture *(*(*(chara + 4)) + 0x58) + 0x10) every
@@ -212,7 +214,11 @@ extern "C" void OpuaFishing_ToolSelectCheck(CpuContext* ctx) {
                 RT_LOG(RT_TAG_HLE) << "[opua] fishing: leader at " << OpuaFishing::F32(post + 0x10) << ", " << OpuaFishing::F32(post + 0x14) << ", " << OpuaFishing::F32(post + 0x18) << std::endl;
         } catch (...) {}
     }
-    static const bool grant = std::getenv("OPUA_FISHING_GRANT_ROD") != nullptr;
+    static const uint32_t grantId = [] {
+        if (const char* t = std::getenv("OPUA_TEST_TOOL_ITEM")) return static_cast<uint32_t>(std::strtoul(t, nullptr, 0));
+        return std::getenv("OPUA_FISHING_GRANT_ROD") ? 7u : 0u;
+    }();
+    const bool grant = grantId != 0;
     const uint32_t chara = ctx->gpr[3];
     if (grant && !done && OpuaFishing::GuestPtr(chara)) {
         try {
@@ -223,15 +229,16 @@ extern "C" void OpuaFishing_ToolSelectCheck(CpuContext* ctx) {
                 const CpuContext c = *ctx;
                 const uint32_t set = OpuaGuest::Call(c, 0x800547EC, {pallet});
                 const uint32_t e = items + (set * 3) * 16;
-                Memory::Write32(e, 7);
+                Memory::Write32(e, grantId);
                 Memory::Write8(e + 4, 1);
                 Memory::Write32(e + 8, 0);
                 Memory::Write32(e + 0xC, 0);
                 if (Memory::Read32(pallet) < 1) Memory::Write32(pallet, 1);
                 const uint32_t known = Memory::Read32(0x8044A048);
-                if (OpuaFishing::GuestPtr(known)) Memory::Write8(known + 0x28 + 7 / 4, Memory::Read8(known + 0x28 + 7 / 4) | (1u << ((7 % 4) * 2)));
+                if (OpuaFishing::GuestPtr(known))
+                    Memory::Write8(known + 0x28 + grantId / 4, Memory::Read8(known + 0x28 + grantId / 4) | (1u << ((grantId % 4) * 2)));
                 done = true;
-                RT_LOG(RT_TAG_HLE) << "[opua] fishing: test rod (item 7) put in tool set " << set << " slot 0" << std::endl;
+                RT_LOG(RT_TAG_HLE) << "[opua] test tool (item " << grantId << ") put in tool set " << set << " slot 0" << std::endl;
             }
         } catch (...) {}
     }

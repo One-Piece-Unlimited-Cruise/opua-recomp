@@ -886,7 +886,8 @@ void DrawTopBar() {
             RuntimeConfigFile::SetMouseCameraInvertY(mouseInvert);
         }
         ImGui::TextDisabled("Captured on the field, freed in menus (hold Alt to free it). Fishing keeps the game's\n"
-                            "own camera.");
+                            "own camera. With a pickaxe or net in the hand, a drag with the right button held\n"
+                            "swings the tool; otherwise the mouse turns the camera.");
         ImGui::EndMenu();
     }
 
