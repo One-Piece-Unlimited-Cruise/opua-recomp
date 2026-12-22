@@ -335,7 +335,7 @@ void SystemBridge::Initialize() {
     // OPUA: __start (8000403c) -> __init_user (8018f170, bl at 80004194) -> __init_cpp (8018f190) walks .ctors
     // (0x8034A120 = data2, 0x140 bytes; lis/subi at 8018f1a0) itself, so the runtime must not construct the DOL's
     // statics a second time. /*uc2:8050DC00*/
-    const uint32_t dolCtorStart = 0x8034A120u;
+    const uint32_t dolCtorStart = ::GuestRegion::CurrentFacts().ctorsStart;  // the release's .ctors
     const uint32_t dolCtorEnd = dolCtorStart;
 
     int dolCount = 0;
@@ -462,7 +462,7 @@ void SystemBridge::SeedLowMemDefaults(const Memory::Config& config) {
     // registers the network shutdown, suspends WiiConnect24 and syncs the network time only when the IOS major byte is
     // > 4 and != 9 (IOS21 passes). Nothing in the DOL reads 0x80003188, so there is no UC2-style ERROR #002 IOS check.
     // /*uc2: 0x0035161F IOS53*/
-    constexpr uint32_t kIos36Version = 0x0015040Fu;  // IOS21 (name kept for the upstream diff)
+    const uint32_t kIos36Version = ::GuestRegion::CurrentFacts().titleIosVersion;  // NTSC-U: IOS21 (name kept for the upstream diff)
     constexpr uint32_t kIos36Date = 0x00030110u;
 
     constexpr uint32_t kMem2LoFloor = 0x90000800u;
@@ -476,7 +476,7 @@ void SystemBridge::SeedLowMemDefaults(const Memory::Config& config) {
     // The boot code exposes the current disc ID in low memory before DVDInit,
     // and OSGetAppGamename reads the app code mirrors at 0x80003180/0x80003194.
     entries.push_back({0x80000000u, ::GuestRegion::CurrentFacts().gameCode, "Disc game code"});
-    entries.push_back({0x80000004u, 0x41460100u, "Disc maker/id"});  // OPUA: maker "AF" (boot.bin RIPEAF) + disc 1
+    entries.push_back({0x80000004u, ::GuestRegion::CurrentFacts().discMakerId, "Disc maker/id"});  // OPUA: maker "AF" (boot.bin) + disc 1
     entries.push_back({0x80003180u, ::GuestRegion::CurrentFacts().gameCode, "OS app game code"});
     entries.push_back({0x80003194u, ::GuestRegion::CurrentFacts().gameCode, "OS app gamename"});
     // Seed OS clock values used by SDK timing helpers (OSBusClock/OSClock).
@@ -484,7 +484,7 @@ void SystemBridge::SeedLowMemDefaults(const Memory::Config& config) {
     entries.push_back({0x800000FCu, kCpuClockHz, "__OSClock"});
     entries.push_back({0x80003140u, kIos36Version, "IOS36 version"});
     entries.push_back({0x80003144u, kIos36Date, "IOS date"});
-    entries.push_back({0x80003188u, kIos36Version, "title IOS (apploader), OPUA IOS21"});
+    entries.push_back({0x80003188u, kIos36Version, "title IOS (apploader): the release's TMD IOS"});
 
     if (mem1Size != 0) {
         const uint32_t mem1End = Memory::kMem1CachedBase + mem1Size;

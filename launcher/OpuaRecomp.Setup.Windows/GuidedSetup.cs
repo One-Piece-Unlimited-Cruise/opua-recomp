@@ -89,7 +89,7 @@ internal static class GuidedSetup
         }
 
         Console.Out.WriteLine();
-        Console.Out.WriteLine($"Choose your {ProductNames.GameTitle} disc image ({ProductNames.GameId}: ISO, WBFS, RVZ, ...).");
+        Console.Out.WriteLine($"Choose your {ProductNames.GameTitle} disc image ({ProductNames.SupportedReleasesText}: ISO, WBFS, RVZ, ...).");
         var game = AskForFile("Select your " + ProductNames.GameTitle + " disc image",
             "Wii disc images (*.iso;*.wbfs;*.rvz;*.wia;*.gcz;*.ciso;*.gcm)\0*.iso;*.wbfs;*.rvz;*.wia;*.gcz;*.ciso;*.gcm\0" +
             "All files (*.*)\0*.*\0\0", "Disc image path");
@@ -105,24 +105,20 @@ internal static class GuidedSetup
         }
 
         string? sysconf = null;
-        var plannedSysconf = Path.Combine(SysconfSeed.ResolveNandRoot(installDirectory), SysconfSeed.NandRelativePath);
-        if (!SysconfSeed.IsValidSysconf(plannedSysconf))
+        if (SysconfSeed.FindDolphinSysconf() is { } found)
         {
-            var found = SysconfSeed.FindDolphinSysconf();
-            if (found is not null)
-            {
-                Console.Out.WriteLine($"Using the Wii system settings (SYSCONF) from {found}.");
-            }
-            else
-            {
-                Console.Out.WriteLine();
-                Console.Out.WriteLine("No Wii system settings file (SYSCONF) was found in a Dolphin user folder. The game");
-                Console.Out.WriteLine("starts without one. To give it your console's settings, choose the SYSCONF from your");
-                Console.Out.WriteLine(@"Wii NAND (/shared2/sys/SYSCONF) or from Dolphin (Dolphin Emulator\Wii\shared2\sys\SYSCONF).");
-                // Cancelling the dialog and leaving the prompt empty continues without one.
-                sysconf = AskForFile("Select a Wii SYSCONF (optional)", "SYSCONF\0SYSCONF\0All files (*.*)\0*.*\0\0",
-                    "SYSCONF path");
-            }
+            Console.Out.WriteLine($"Using the Wii system settings (SYSCONF) from {found}.");
+        }
+        else if (!SysconfSeed.IsValidSysconf(Path.Combine(SysconfSeed.ResolveNandRoot(installDirectory),
+                     SysconfSeed.NandRelativePath)))
+        {
+            Console.Out.WriteLine();
+            Console.Out.WriteLine("No Wii system settings file (SYSCONF) was found in a Dolphin user folder. To give the game your");
+            Console.Out.WriteLine("console's settings, choose the SYSCONF from your Wii NAND (/shared2/sys/SYSCONF) or from Dolphin");
+            Console.Out.WriteLine(@"(Dolphin Emulator\Wii\shared2\sys\SYSCONF), or cancel to let setup create default ones.");
+            // Cancelling the dialog and leaving the prompt empty creates the release's default one (InstallerEngine).
+            sysconf = AskForFile("Select a Wii SYSCONF (optional)", "SYSCONF\0SYSCONF\0All files (*.*)\0*.*\0\0",
+                "SYSCONF path");
         }
 
         var keepBuildFiles = AskKeepBuildFiles(new Installation(installDirectory));

@@ -29,6 +29,9 @@ internal static class SelfTests
             finally { File.Delete(path); }
         }, failures);
         Test("Disc compatibility", TestDiscCompatibility, failures);
+        Test("Disc image reading (ISO, CISO, GCZ, NKit)", DiscSelfTests.TestSyntheticWiiDisc, failures);
+        Test("Disc junk generator", DiscSelfTests.TestJunkGenerator, failures);
+        Test("Shift-JIS FST names", DiscSelfTests.TestShiftJisNames, failures);
         Test("Payload manifest releases", TestPayloadManifestReleases, failures);
         Test("Extracted game release validation", TestExtractedGameRelease, failures);
         Test("Payload timestamp normalization", TestPayloadTimestampNormalization, failures);
@@ -79,18 +82,38 @@ internal static class SelfTests
     {
         SchemaVersion = PayloadManifest.CurrentSchemaVersion,
         ToolkitFingerprint = "toolkit", ToolkitPackageFingerprint = "package", RuntimeAssetsFingerprint = "assets",
-        SupportedReleases = [new GameRelease { GameId = ProductNames.GameId, DolSha256 = TestDolSha256 }]
+        SupportedReleases = [new GameRelease { GameId = ProductNames.LegacyGameId, DolSha256 = TestDolSha256 }]
     };
 
     private static void TestDiscCompatibility()
     {
+        // Every supported release (one per projects/*/recomp.yml): NTSC-U and NTSC-J.
         var manifest = OpuaManifest();
+        manifest.SupportedReleases.Add(new GameRelease { GameId = "RIPJAF", DolSha256 = new string('3', 64) });
+        PayloadArchive.ValidateManifest(manifest);
         var selected = InputValidation.EnsureCompatibleDisc(new DiscHeader { GameId = "ripeaf" }, manifest);
         if (!ReferenceEquals(selected, manifest.SupportedReleases[0]))
             throw new Exception("RIPEAF did not select its own release.");
+        if (!ReferenceEquals(InputValidation.EnsureCompatibleDisc(new DiscHeader { GameId = "RIPJAF" }, manifest),
+                manifest.SupportedReleases[1]))
+            throw new Exception("RIPJAF did not select its own release.");
+        // Another pressing of the same game id has another main.dol: an unknown disc revision is refused.
+        foreach (var gameId in new[] { "RIPEAF", "RIPJAF" })
+        {
+            try
+            {
+                InputValidation.EnsureCompatibleDisc(new DiscHeader { GameId = gameId, Revision = 1 }, manifest);
+                throw new Exception($"{gameId} revision 1 was accepted.");
+            }
+            catch (InvalidDataException ex) when (ex.Message.Contains("NTSC-J (RIPJAF)", StringComparison.Ordinal) &&
+                                                  ex.Message.Contains("revision 1", StringComparison.Ordinal)) { }
+        }
+        if (ProductNames.SupportedGameIds.Count != 2 || !ProductNames.IsSupportedGameId("RIPJAF") ||
+            ProductNames.IsSupportedGameId("RIPPAF"))
+            throw new Exception("ProductNames does not list exactly the NTSC-U and NTSC-J releases.");
 
-        // Other regions of the game and unrelated discs are refused with a message naming the supported release.
-        foreach (var unsupported in new[] { "RIPPAF", "RIPJAF", "RIPEAG", "RSBE01", "RSPP01" })
+        // Other regions of the game and unrelated discs are refused with a message naming the supported releases.
+        foreach (var unsupported in new[] { "RIPPAF", "RIPEAG", "RSBE01", "RSPP01" })
         {
             try
             {
@@ -98,6 +121,7 @@ internal static class SelfTests
                 throw new Exception($"{unsupported} was accepted.");
             }
             catch (InvalidDataException ex) when (ex.Message.Contains("NTSC-U (RIPEAF)", StringComparison.Ordinal) &&
+                                                  ex.Message.Contains("NTSC-J (RIPJAF)", StringComparison.Ordinal) &&
                                                   ex.Message.Contains(unsupported, StringComparison.Ordinal)) { }
         }
     }
@@ -127,7 +151,7 @@ internal static class SelfTests
         using (var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json)))
         {
             var parsed = PayloadArchive.ParseManifest(stream);
-            if (parsed.SupportedReleases.Count != 1 || parsed.SupportedReleases[0].GameId != ProductNames.GameId ||
+            if (parsed.SupportedReleases.Count != 1 || parsed.SupportedReleases[0].GameId != ProductNames.LegacyGameId ||
                 parsed.SupportedReleases[0].DolSha256 != dol)
                 throw new Exception("The packaged release list was not read back exactly.");
         }
@@ -149,7 +173,14 @@ internal static class SelfTests
         Reject("an unsupported release", manifest => manifest.SupportedReleases[0].GameId = "RSBE01");
         Reject("a missing input digest", manifest => manifest.SupportedReleases[0].DolSha256 = "");
         Reject("a duplicated release", manifest =>
-            manifest.SupportedReleases.Add(new GameRelease { GameId = ProductNames.GameId, DolSha256 = dol }));
+            manifest.SupportedReleases.Add(new GameRelease { GameId = ProductNames.LegacyGameId, DolSha256 = dol }));
+        Reject("one main.dol for two releases", manifest =>
+            manifest.SupportedReleases.Add(new GameRelease { GameId = "RIPJAF", DolSha256 = TestDolSha256 }));
+        Reject("an impossible disc revision", manifest => manifest.SupportedReleases[0].DiscRevision = 256);
+        // Another revision of a supported game id is its own release.
+        var revisions = OpuaManifest();
+        revisions.SupportedReleases.Add(new GameRelease { GameId = ProductNames.LegacyGameId, DiscRevision = 1, DolSha256 = dol });
+        PayloadArchive.ValidateManifest(revisions);
     }
 
     private static void TestExtractedGameRelease()
@@ -161,12 +192,12 @@ internal static class SelfTests
             WriteFakeExtractedDisc(data);
             var release = new GameRelease
             {
-                GameId = ProductNames.GameId,
+                GameId = ProductNames.LegacyGameId,
                 DolSha256 = InputValidation.Sha256File(Path.Combine(data, "sys", "main.dol"))
             };
 
             InstallerEngine.ValidateExtractedGame(data, release);
-            if (Installation.ReadDiscGameId(data) != ProductNames.GameId)
+            if (Installation.ReadDiscGameId(data) != ProductNames.LegacyGameId)
                 throw new Exception("The installed game id was not read from the extracted disc header.");
 
             void Reject(string description, GameRelease expected)
@@ -179,7 +210,7 @@ internal static class SelfTests
                 catch (InvalidDataException) { }
             }
 
-            Reject("A modified main.dol", new GameRelease { GameId = ProductNames.GameId, DolSha256 = TestDolSha256 });
+            Reject("A modified main.dol", new GameRelease { GameId = ProductNames.LegacyGameId, DolSha256 = TestDolSha256 });
             Reject("A disc header of another region",
                 new GameRelease { GameId = "RIUEAF", DolSha256 = release.DolSha256 });
             File.Delete(Path.Combine(data, ProductIcon.TplRelativePath));
@@ -201,7 +232,7 @@ internal static class SelfTests
         Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(data, ProductIcon.TplRelativePath))!);
         File.WriteAllText(Path.Combine(data, "sys", "main.dol"), "stand-in dol");
         File.WriteAllText(Path.Combine(data, "sys", "fst.bin"), "fst");
-        File.WriteAllText(Path.Combine(data, "sys", "boot.bin"), ProductNames.GameId + new string('\0', 26));
+        File.WriteAllText(Path.Combine(data, "sys", "boot.bin"), ProductNames.LegacyGameId + new string('\0', 26));
         File.WriteAllBytes(Path.Combine(data, ProductIcon.TplRelativePath), FakeBannerTpl());
     }
 
@@ -334,7 +365,6 @@ internal static class SelfTests
             var manifest = System.Text.Json.JsonSerializer.Serialize(OpuaManifest(), StateJsonContext.Default.PayloadManifest);
             WriteTestFile(tree, InstalledLayout.PayloadManifestFileName, manifest);
             WriteTestFile(tree, "licenses/LICENSE.txt", "license text");
-            WriteTestFile(tree, "Toolkit/nodtool.exe", "nodtool bytes");
             WriteTestFile(tree, "Toolkit/Redist/vcruntime140.dll", "runtime dll");
             WriteTestFile(tree, "Toolkit/CMake/bin/vcruntime140.dll", "runtime dll");
             WriteTestFile(tree, "Toolkit/Ninja/vcruntime140.dll", "runtime dll");
@@ -346,14 +376,14 @@ internal static class SelfTests
             var setup = BuildTestSetup(root, tree, [1, 2, 3, 4]);
 
             var links = _lastTestPackReports.Sum(part => part.Links);
-            // Toolkit: CMake and Ninja copies of the head's DLL. Workspace: the second a.cpp. The workspace DLL is not
+            // Toolkit: CMake and Ninja copies of the Redist DLL. Workspace: the second a.cpp. The workspace DLL is not
             // linked to the toolkit's: a link never crosses top-level directories.
             if (links != 3) throw new Exception($"Expected 3 repeated files stored once, found {links}.");
             if (_lastTestPackReports.Single(part => part.Name == PayloadPacker.HeadPart).Links != 0)
                 throw new Exception("The head part holds a link.");
 
             var count = PayloadPacker.Verify(setup, tree, Path.Combine(root, "verify"));
-            if (count != 11) throw new Exception($"Verification compared {count} files, expected 11.");
+            if (count != 10) throw new Exception($"Verification compared {count} files, expected 10.");
 
             using var payload = PayloadArchive.Open(setup);
             if (payload.ReadManifest().ToolkitFingerprint != "toolkit") throw new Exception("The manifest did not round-trip.");
@@ -479,18 +509,12 @@ internal static class SelfTests
 
     private static void TestToolkitRefreshDecision()
     {
-        if (!InstallerEngine.MustRefreshToolkit(sameToolkit: false, samePackageContent: true,
-                nodToolPresent: true))
+        if (!InstallerEngine.MustRefreshToolkit(sameToolkit: false, samePackageContent: true))
             throw new Exception("A republished workspace kept the installed toolkit; the shipped " +
                                 "translator and project file could come from different releases.");
-        if (!InstallerEngine.MustRefreshToolkit(sameToolkit: true, samePackageContent: false,
-                nodToolPresent: true))
+        if (!InstallerEngine.MustRefreshToolkit(sameToolkit: true, samePackageContent: false))
             throw new Exception("Changed toolkit package content was not extracted.");
-        if (!InstallerEngine.MustRefreshToolkit(sameToolkit: true, samePackageContent: true,
-                nodToolPresent: false))
-            throw new Exception("A missing nodtool.exe did not force toolkit extraction.");
-        if (InstallerEngine.MustRefreshToolkit(sameToolkit: true, samePackageContent: true,
-                nodToolPresent: true))
+        if (InstallerEngine.MustRefreshToolkit(sameToolkit: true, samePackageContent: true))
             throw new Exception("An unchanged toolkit was needlessly re-extracted.");
     }
 
@@ -1285,7 +1309,7 @@ internal static class SelfTests
                 ToolkitFingerprint = toolkit,
                 RuntimeAssetsFingerprint = installation.ReadToolkitState()!.RuntimeAssetsFingerprint
             };
-            var release = new GameRelease { GameId = ProductNames.GameId, DolSha256 = dolSha };
+            var release = new GameRelease { GameId = ProductNames.LegacyGameId, DolSha256 = dolSha };
 
             ProductStatus Status() => installation.CheckGame(installation.ResolveToolkitFingerprint()).Status;
 
@@ -1353,7 +1377,7 @@ internal static class SelfTests
             ToolkitFingerprint.ComputeRuntimeAssets(root));
         JsonState.Write(installation.InstallStatePath, new InstallState
         {
-            InstallDir = root, GameId = ProductNames.GameId, DolSha256 = dolSha
+            InstallDir = root, GameId = ProductNames.LegacyGameId, DolSha256 = dolSha
         }, StateJsonContext.Default);
 
         File.WriteAllBytes(installation.GameExecutable, new byte[128 * 1024]);
@@ -1412,7 +1436,7 @@ internal static class SelfTests
             if (first != ToolkitFingerprint.Compute(root))
                 throw new Exception("The toolkit fingerprint is not stable.");
 
-            // A file that has nothing to do with generated code must not invalidate every install.
+            // The nodtool.exe that setups up to 1.1.x left in Toolkit must not invalidate those installs.
             File.WriteAllText(Path.Combine(root, "Toolkit", "nodtool.exe"), "irrelevant");
             if (ToolkitFingerprint.Compute(root) != first)
                 throw new Exception("An unrelated toolkit file changed the fingerprint.");
@@ -1589,7 +1613,6 @@ internal static class SelfTests
                      "x86_64-w64-mingw32-clang++.exe", "x86_64-w64-mingw32-windres.exe"
                  })
             File.WriteAllText(Path.Combine(root, "Toolkit", "llvm-mingw", "bin", executable), executable);
-        File.WriteAllText(Path.Combine(root, "Toolkit", "nodtool.exe"), "tool");
         File.WriteAllText(Path.Combine(root, "BuildWorkspace", "LocalBuild.ps1"), "# build");
         File.WriteAllText(Path.Combine(root, "BuildWorkspace", "NativeBuildFlags.ps1"), "# flags");
         File.WriteAllText(Path.Combine(root, "BuildWorkspace", InstalledLayout.ProjectRelativePath),
@@ -1707,7 +1730,7 @@ internal static class SelfTests
                 ToolkitFingerprint.ComputeRuntimeAssets(root));
             JsonState.Write(installation.InstallStatePath, new InstallState
             {
-                InstallDir = root, GameId = ProductNames.GameId, DolSha256 = dolSha
+                InstallDir = root, GameId = ProductNames.LegacyGameId, DolSha256 = dolSha
             }, StateJsonContext.Default);
 
             Directory.CreateDirectory(installation.GameDirectory);
@@ -1871,8 +1894,41 @@ internal static class SelfTests
     }
 
     /// <summary>
-    /// The SYSCONF lands where the runtime opens its NAND, an existing one is never replaced, and anything that is
-    /// not a SYSCONF is refused.
+    /// The created SYSCONF has the layout the game's ParseConfBuf (8030ad40) accepts: SCv0, count, count + 1 rising
+    /// offsets starting right after the table, items inside the block and SCed at 0x3FFC. Its language follows the release.
+    /// </summary>
+    private static void TestSysconfLanguage()
+    {
+        if (SysconfLanguages.DefaultFor("RIPJAF") != SysconfLanguage.Japanese ||
+            SysconfLanguages.DefaultFor("RIPEAF") != SysconfLanguage.English || SysconfLanguages.DefaultFor(null) != SysconfLanguage.English)
+            throw new Exception("The default SYSCONF language does not follow the release.");
+
+        foreach (var language in Enum.GetValues<SysconfLanguage>())
+        {
+            var block = SysconfFile.CreateDefault(language);
+            if (block.Length != SysconfSeed.SysconfLength || !block.AsSpan(0, 4).SequenceEqual("SCv0"u8) ||
+                !block.AsSpan(0x3FFC, 4).SequenceEqual("SCed"u8))
+                throw new Exception("The created SYSCONF is not one SCv0 ... SCed block.");
+            int count = System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(block.AsSpan(4));
+            var previous = 6 + 2 * (count + 1);
+            if (System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(block.AsSpan(6)) != previous)
+                throw new Exception("The first item does not follow the offset table.");
+            for (var i = 1; i <= count; i++)
+            {
+                int offset = System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(block.AsSpan(6 + 2 * i));
+                if (offset <= previous || offset >= 0x3FFC) throw new Exception("The item offsets do not rise inside the block.");
+                previous = offset;
+            }
+            if (!SysconfFile.TryReadByteItem(block, "IPL.LNG", out var value) || value != (byte)language ||
+                !SysconfFile.TryReadByteItem(block, "IPL.SND", out var sound) || sound != 1 ||
+                SysconfFile.TryReadByteItem(block, "IPL.NIK", out _))
+                throw new Exception($"The {language} SYSCONF items are wrong.");
+        }
+    }
+
+    /// <summary>
+    /// The SYSCONF lands where the runtime opens its NAND, every run replaces the one there (from a file or a Dolphin
+    /// folder), a NAND without one gets the release's default, and anything that is not a SYSCONF is refused.
     /// </summary>
     private static void TestSysconfSeed()
     {
@@ -1908,13 +1964,13 @@ internal static class SelfTests
                 !File.ReadAllBytes(seeded).SequenceEqual(sysconf))
                 throw new Exception("The SYSCONF was not copied into the NAND.");
 
-            // The game writes its own settings into the NAND copy; a second install must keep them.
+            // Every install writes the SYSCONF again, replacing whatever the NAND copy holds.
             var modified = (byte[])sysconf.Clone();
             modified[100] = 0x43;
             File.WriteAllBytes(seeded, modified);
             SysconfSeed.EnsureSeeded(install, source, _ => { });
-            if (File.ReadAllBytes(seeded)[100] != 0x43)
-                throw new Exception("An existing NAND SYSCONF was overwritten.");
+            if (!File.ReadAllBytes(seeded).SequenceEqual(sysconf))
+                throw new Exception("A second install did not replace the NAND SYSCONF.");
 
             // Without a source anywhere the SYSCONF is optional: a note, no file, no failure.
             var otherInstall = Path.Combine(root, "other", PortableRoot.InstallDirectoryName);
@@ -1929,6 +1985,19 @@ internal static class SelfTests
                     !notes.Contains(SysconfSeed.NotFoundNote) ||
                     File.Exists(Path.Combine(SysconfSeed.ResolveNandRoot(otherInstall), SysconfSeed.NandRelativePath)))
                     throw new Exception("A missing SYSCONF was not treated as optional.");
+
+                // With the release's language and nothing to copy, a NAND without a SYSCONF gets a default one, and the
+                // next run with nothing to copy keeps it, whatever release it installs.
+                var defaultInstall = Path.Combine(root, "default", PortableRoot.InstallDirectoryName);
+                PortableRoot.Create(Path.Combine(root, "default"));
+                Directory.CreateDirectory(defaultInstall);
+                var created = SysconfSeed.EnsureSeeded(defaultInstall, null, _ => { }, SysconfLanguage.Japanese) ??
+                              throw new Exception("No default SYSCONF was created.");
+                SysconfSeed.EnsureSeeded(defaultInstall, null, _ => { }, SysconfLanguage.English);
+                if (!SysconfSeed.IsValidSysconf(created) ||
+                    !SysconfFile.TryReadByteItem(File.ReadAllBytes(created), "IPL.LNG", out var createdLanguage) ||
+                    createdLanguage != (byte)SysconfLanguage.Japanese)
+                    throw new Exception("The default SYSCONF is wrong or was replaced with nothing to install.");
 
                 // A Dolphin user folder that has one is found and copied.
                 var dolphinSysconf = Path.Combine(fakeDolphin, "Wii", SysconfSeed.NandRelativePath);

@@ -1,5 +1,5 @@
 // PC button art for the keyboard / mouse scheme (not in the game; [game] pc_button_art, on by default). Every picture
-// of One Piece Unlimited Adventure (RIPEAF) that shows a Wii Remote / Nunchuk button is drawn again with the key or
+// of One Piece Unlimited Adventure (RIPEAF, RIPJAF) that shows a Wii Remote / Nunchuk button is drawn again with the key or
 // mouse button that wiimote_opua.cpp sends for that button (vault entities/button-art lists them). tools/pcart_gen ran
 // the recipes on the disc pictures and recorded, per picture, the drawing operations that use the game picture
 // (copies, stretches, mirrors, clears: geometry only) and a layer with only the key glyphs (pc_art.inc). Here the
@@ -52,9 +52,9 @@ namespace {
 
 using OpuaGuest::Call;
 
-constexpr uint32_t kLoadAltx = 0x80269D5C;
-constexpr uint32_t kLoadById = 0x80268918;
-constexpr uint32_t kImageCreateByFourCc = 0x801F48D0;
+const uint32_t kLoadAltx = MKW_GADDR(80269D5C);
+const uint32_t kLoadById = MKW_GADDR(80268918);
+const uint32_t kImageCreateByFourCc = MKW_GADDR(801F48D0);
 constexpr uint32_t kFourCcGacc = 0x43434147, kFourCcGa4c = 0x43344147, kFourCcG5a3 = 0x33413547, kFourCcGc32 = 0x32334347,
                    kFourCcGccp = 0x50434347, kFourCcG565 = 0x35363547, kFourCcGia4 = 0x34414947, kFourCcGia8 = 0x38414947,
                    kFourCcGci4 = 0x34494347, kFourCcGci8 = 0x38494347;
@@ -88,8 +88,9 @@ Image Crop(const Image& s, int x, int y, int w, int h) {
 }
 
 const PcArtPic* FindArt(uint32_t id, bool atlasFrame) {
+    static const uint8_t disc = std::strcmp(::GuestRegion::CurrentFacts().gameId, "RIPJAF") == 0 ? 2 : 1;
     for (const PcArtPic& p : kPcArtPics)
-        if ((p.atlas != 0) == atlasFrame && (atlasFrame ? p.id == id : (p.id & 0xFFFFFFu) == (id & 0xFFFFFFu))) return &p;
+        if ((p.disc == 0 || p.disc == disc) && (p.atlas != 0) == atlasFrame && (atlasFrame ? p.id == id : (p.id & 0xFFFFFFu) == (id & 0xFFFFFFu))) return &p;
     return nullptr;
 }
 
@@ -476,7 +477,7 @@ REGISTER_NATIVE_WRAPPER_AS(0x80269D5C, OpuaPcArt_LoadAltx, "OpuaPcArt_LoadAltx")
 extern "C" void OpuaPcArt_TutorialDash(CpuContext* ctx) {
     const uint32_t self = ctx->gpr[4];  // r3 = the window, r4 = the page's sprite set (r31 in 800dca34)
     const CpuContext c = *ctx;
-    GuestFunctions::NextTranslation(0x800DCA0C)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(800DCA0C))(ctx);
     if (!Enabled() || !GuestPtr(self)) return;
     try {
         const uint32_t spr = Memory::Read32(self + 0x34);
@@ -498,7 +499,7 @@ REGISTER_NATIVE_WRAPPER_AS(0x800DCA0C, OpuaPcArt_TutorialDash, "OpuaPcArt_Tutori
 extern "C" void OpuaPcArt_SetCommandIcons(CpuContext* ctx) {
     const uint32_t type = ctx->gpr[3], sprites = ctx->gpr[4];
     const CpuContext c = *ctx;
-    GuestFunctions::NextTranslation(0x800BDB4C)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(800BDB4C))(ctx);
     if ((type != 7 && type != 8) || !Enabled() || !GuestPtr(sprites)) return;
     try {
         for (uint32_t k = 1; k <= 2; ++k) {

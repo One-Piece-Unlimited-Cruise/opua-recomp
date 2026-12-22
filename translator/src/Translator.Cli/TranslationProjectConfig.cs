@@ -56,7 +56,8 @@ internal sealed class TranslationProjectConfig
         var identity = new ProjectIdentity(
             Require(dto.Project?.Id, "project.id"),
             dto.Project?.DisplayName ?? dto.Project?.Id!,
-            dto.Project?.GameId);
+            dto.Project?.GameId,
+            ParseOptionalDiscRevision(dto.Project?.DiscRevision));
         var memory = new ProjectMemory(
             ParseUInt32(dto.Memory?.Base, MemoryLayout.RamBase, "memory.base"),
             ParseInt32(dto.Memory?.Size, MemoryLayout.RamSize, "memory.size"),
@@ -87,7 +88,9 @@ internal sealed class TranslationProjectConfig
         var runtime = new ProjectRuntime(
             abiDirectories,
             ResolvePath(workspaceRoot, dto.Runtime?.NativeRegistrationRoot ?? "runtime/src"),
-            ResolvePath(workspaceRoot, dto.Runtime?.NativeIndex ?? "runtime/native-index.json"));
+            ResolvePath(workspaceRoot, dto.Runtime?.NativeIndex ?? "runtime/native-index.json"),
+            string.IsNullOrWhiteSpace(dto.Runtime?.AddressMap) ? null : ResolvePath(workspaceRoot, dto.Runtime!.AddressMap!),
+            (dto.Runtime?.DisabledFeatures ?? []).Select(static feature => feature.Trim()).ToArray());
         var outputRoot = ResolvePath(workspaceRoot, dto.Output?.Root ?? "generated");
         var output = new ProjectOutput(
             outputRoot,
@@ -132,6 +135,10 @@ internal sealed class TranslationProjectConfig
         if (Translation.FunctionMapPath is { } functionMapPath && !File.Exists(functionMapPath))
         {
             throw new FileNotFoundException("Configured function map was not found.", functionMapPath);
+        }
+        if (Runtime.AddressMapPath is { } addressMapPath && !File.Exists(addressMapPath))
+        {
+            throw new FileNotFoundException("Configured runtime.address_map was not found.", addressMapPath);
         }
         if (Memory.Size <= 0)
         {
@@ -200,6 +207,14 @@ internal sealed class TranslationProjectConfig
     private static uint? ParseOptionalUInt32(string? value, string field) =>
         string.IsNullOrWhiteSpace(value) ? null : ParseUInt32(value, null, field);
 
+    private static int ParseOptionalDiscRevision(string? value)
+    {
+        var revision = ParseInt32(value, 0, "project.disc_revision");
+        return revision <= byte.MaxValue
+            ? revision
+            : throw new InvalidDataException("project.disc_revision is the disc header's revision byte (0-255).");
+    }
+
     private static int ParseInt32(string? value, int fallback, string field)
     {
         if (string.IsNullOrWhiteSpace(value))
@@ -264,15 +279,17 @@ internal sealed class TranslationProjectConfig
         public string? Id { get; init; }
         public string? DisplayName { get; init; }
         public string? GameId { get; init; }
+        public string? DiscRevision { get; init; }
 
         public static IdentityDto From(YamlSection section)
         {
-            section.RejectUnknown("id", "display_name", "game_id");
+            section.RejectUnknown("id", "display_name", "game_id", "disc_revision");
             return new IdentityDto
             {
                 Id = section.Scalar("id"),
                 DisplayName = section.Scalar("display_name"),
                 GameId = section.Scalar("game_id"),
+                DiscRevision = section.Scalar("disc_revision"),
             };
         }
     }
@@ -361,15 +378,20 @@ internal sealed class TranslationProjectConfig
         public List<string>? NativeAbiDirectories { get; init; }
         public string? NativeRegistrationRoot { get; init; }
         public string? NativeIndex { get; init; }
+        public string? AddressMap { get; init; }
+        public List<string>? DisabledFeatures { get; init; }
 
         public static RuntimeDto From(YamlSection section)
         {
-            section.RejectUnknown("native_abi_directories", "native_registration_root", "native_index");
+            section.RejectUnknown("native_abi_directories", "native_registration_root", "native_index", "address_map",
+                "disabled_features");
             return new RuntimeDto
             {
                 NativeAbiDirectories = section.Sequence("native_abi_directories"),
                 NativeRegistrationRoot = section.Scalar("native_registration_root"),
                 NativeIndex = section.Scalar("native_index"),
+                AddressMap = section.Scalar("address_map"),
+                DisabledFeatures = section.Sequence("disabled_features"),
             };
         }
     }
@@ -470,10 +492,13 @@ internal sealed class TranslationProjectConfig
     }
 }
 
+// DiscRevision: the disc header's revision byte (boot.bin 0x07 of the disc), project.disc_revision;
+// 0 when absent. Two releases with the same game id (e.g. ROUJAF revision 0 and 1) differ by it.
 internal sealed record ProjectIdentity(
     string Id,
     string DisplayName,
-    string? GameId);
+    string? GameId,
+    int DiscRevision = 0);
 internal sealed record ProjectMemory(uint Base, int Size, uint? SdaBase = null, uint? Sda2Base = null);
 internal sealed record ProjectBinaryInput(string Path, string? Sha256);
 internal sealed record ProjectInputs(ProjectBinaryInput Dol);
@@ -484,7 +509,13 @@ internal sealed record ProjectTranslation(
 internal sealed record ProjectRuntime(
     IReadOnlyList<string> NativeAbiDirectories,
     string NativeRegistrationRoot,
-    string NativeIndex);
+    string NativeIndex,
+    // The canonical (PAL) -> release address map when this project translates another release than the one the
+    // runtime names its addresses by (tools/release-port.mjs); null for the canonical release.
+    string? AddressMapPath = null,
+    // Runtime features this release does not have (OPUA_RELEASE_FEATURE in runtime C++): the registrations of a file
+    // whose OPUA_NATIVE_GATE names one are dropped here and the runtime does not register them either.
+    IReadOnlyList<string>? DisabledFeatures = null);
 internal sealed record ProjectOutput(
     string Root,
     string Functions,

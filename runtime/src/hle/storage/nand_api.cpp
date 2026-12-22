@@ -85,7 +85,7 @@ extern "C" int32_t NANDInit_HLE(void) {
     // OPUA s_homeDir 0x8042D120 (MKWii 0x80346D20, from ESP_GetDataDir output)
     WriteGuestNandPath(MKW_GADDR(8042D120 /*mkw:80346D20*/), CurrentNandDataDir());
     // OPUA NANDInit (8030e704) also copies the home dir into s_currentDir 0x803AA1E0 (at 8030e848; UC2 802c9320 / 0x805C4A60).
-    WriteGuestNandPath(kOpuaNandCurrentDirAddress, CurrentNandDataDir());
+    WriteGuestNandPath(OpuaNandCurrentDirAddress(), CurrentNandDataDir());
 
     // Mark NAND as initialized (OPUA library state 0x8044B250 = 2; MKWii 0x80386848)
     Memory::Write32(MKW_GADDR(8044B250 /*mkw:80386848*/), 2);

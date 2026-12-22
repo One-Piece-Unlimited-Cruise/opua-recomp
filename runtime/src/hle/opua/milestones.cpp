@@ -65,9 +65,9 @@ void StatusThread() {
         std::this_thread::sleep_for(std::chrono::seconds(1));
         const auto t = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - start);
         const uint64_t copies = g_copyDisp.load(std::memory_order_relaxed);
-        const uint32_t proj = TryRead32(0x8044A058u);  // r13-0x69E8: Project /*uc2:80697790*/
+        const uint32_t proj = TryRead32(MKW_GADDR(8044A058));  // r13-0x69E8: Project /*uc2:80697790*/
         const uint32_t ready = (proj >= 0x80000000u && proj < 0x81800000u) ? TryRead32(proj + 0xCu) : 0xFFFFFFFFu;
-        const uint32_t task = TryRead32(0x8044ADC8u);  // r13-0x5C78: task of the fiber scheduler 80263580
+        const uint32_t task = TryRead32(MKW_GADDR(8044ADC8));  // r13-0x5C78: task of the fiber scheduler 80263580
         std::fprintf(stderr, "[opua] status t=%llds copies=%llu (+%llu) proj=0x%08X ready=%u task=0x%08X\n",
                      static_cast<long long>(t.count()), static_cast<unsigned long long>(copies),
                      static_cast<unsigned long long>(copies - lastCopies), proj, ready, task);

@@ -184,7 +184,7 @@ extern "C" void OpuaFishing_Update(CpuContext* ctx) {
         static int lastState = -1;
         const int state = static_cast<int>(Memory::Read32(work + kOffState));
         if (state == 1 || (lastState == 1 && state != 1)) {
-            const double d = CallF(caller, 0x80054168, {work, chara, 0});
+            const double d = CallF(caller, MKW_GADDR(80054168), {work, chara, 0});
             RT_LOG(RT_TAG_HLE) << "[opua] fishing flight state " << state << " speed " << OpuaFishing::F32(work + 0xB0)
                                << " distance " << d << std::endl;
         }
@@ -227,14 +227,14 @@ extern "C" void OpuaFishing_ToolSelectCheck(CpuContext* ctx) {
             const uint32_t items = OpuaFishing::GuestPtr(box) ? Memory::Read32(box + 8) : 0;      // its entries (8003ed40)
             if (OpuaFishing::GuestPtr(items)) {
                 const CpuContext c = *ctx;
-                const uint32_t set = OpuaGuest::Call(c, 0x800547EC, {pallet});
+                const uint32_t set = OpuaGuest::Call(c, MKW_GADDR(800547EC), {pallet});
                 const uint32_t e = items + (set * 3) * 16;
                 Memory::Write32(e, grantId);
                 Memory::Write8(e + 4, 1);
                 Memory::Write32(e + 8, 0);
                 Memory::Write32(e + 0xC, 0);
                 if (Memory::Read32(pallet) < 1) Memory::Write32(pallet, 1);
-                const uint32_t known = Memory::Read32(0x8044A048);
+                const uint32_t known = Memory::Read32(MKW_GADDR(8044A048));
                 if (OpuaFishing::GuestPtr(known))
                     Memory::Write8(known + 0x28 + grantId / 4, Memory::Read8(known + 0x28 + grantId / 4) | (1u << ((grantId % 4) * 2)));
                 done = true;
@@ -242,7 +242,7 @@ extern "C" void OpuaFishing_ToolSelectCheck(CpuContext* ctx) {
             }
         } catch (...) {}
     }
-    GuestFunctions::NextTranslation(0x80020F3C)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(80020F3C))(ctx);
 }
 REGISTER_NATIVE_WRAPPER_AS(0x80020F3C, OpuaFishing_ToolSelectCheck, "OpuaFishing_ToolSelectCheck");
 #endif

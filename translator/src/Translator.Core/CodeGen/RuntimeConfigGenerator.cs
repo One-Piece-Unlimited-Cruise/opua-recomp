@@ -20,7 +20,11 @@ public sealed class RuntimeConfigGenerator
         uint sda1Base,
         uint sda2Base,
         string outputPath,
-        string projectName = "PowerPC DOL")
+        string projectName = "PowerPC DOL",
+        string? gameId = null,
+        ReleaseAddressMap? addressMap = null,
+        IReadOnlyList<string>? disabledFeatures = null,
+        int discRevision = 0)
     {
         var sb = new StringBuilder();
         sb.AppendLine($"// AUTO-GENERATED for {projectName}");
@@ -49,10 +53,46 @@ public sealed class RuntimeConfigGenerator
         sb.AppendLine();
 
 
+        // The translated release and its canonical -> release address map (runtime guest_abi/guest_region.h).
+        sb.AppendLine("// boot.bin game id of the translated release (project.game_id)");
+        sb.AppendLine($"inline constexpr const char* GAME_ID = \"{gameId ?? string.Empty}\";");
+        sb.AppendLine("// disc header revision of the translated release (project.disc_revision; releases with one game id differ by it)");
+        sb.AppendLine($"inline constexpr uint32_t DISC_REVISION = {discRevision}u;");
+        sb.AppendLine();
+        var count = addressMap?.Count ?? 0;
+        sb.AppendLine("// Canonical (PAL) -> release guest addresses (recomp.yml runtime.address_map); empty for the canonical release.");
+        sb.AppendLine($"inline constexpr uint32_t ADDRESS_MAP_COUNT = {count}u;");
+        AppendTable(sb, "ADDRESS_MAP_CANONICAL", addressMap?.Canonical);
+        AppendTable(sb, "ADDRESS_MAP_RELEASE", addressMap?.Release);
+        sb.AppendLine();
+        var features = disabledFeatures ?? [];
+        sb.AppendLine("// Runtime features this release does not have (recomp.yml runtime.disabled_features; OPUA_RELEASE_FEATURE).");
+        sb.AppendLine($"inline constexpr uint32_t DISABLED_FEATURE_COUNT = {features.Count}u;");
+        sb.AppendLine(features.Count == 0
+            ? "inline constexpr const char* DISABLED_FEATURES[] = {nullptr};"
+            : "inline constexpr const char* DISABLED_FEATURES[] = {" + string.Join(", ", features.Select(static f => $"\"{f}\"")) + "};");
+        sb.AppendLine();
+
         sb.AppendLine("} // namespace RuntimeConfig");
         sb.AppendLine();
 
         Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
         FileOutput.WriteTextIfChanged(outputPath, sb.ToString());
+    }
+
+    private static void AppendTable(StringBuilder sb, string name, IReadOnlyList<uint>? values)
+    {
+        sb.Append($"inline constexpr uint32_t {name}[] = {{");
+        if (values is null || values.Count == 0)
+        {
+            sb.AppendLine("0u};");
+            return;
+        }
+        for (var i = 0; i < values.Count; i++)
+        {
+            sb.Append(i % 8 == 0 ? "\n    " : " ");
+            sb.Append($"0x{values[i]:X8}u,");
+        }
+        sb.AppendLine("\n};");
     }
 }

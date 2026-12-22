@@ -46,7 +46,8 @@ inline uint32_t MobStateRgb(int s) {
 }
 
 // The transition conds (EnemyManager::BuildTransitionLists 8008699C, read in EnemyTransList::EvaluateNode 80095398):
-// each returns an event id that EnemyStateMap 803531C8 turns into the next state.
+// each returns an event id that EnemyStateMap 803531C8 turns into the next state. Canonical (NTSC-U) addresses, mapped
+// to the running release when they are compared.
 struct CondName { uint32_t addr; const char* name; };
 constexpr CondName kCondNames[] = {
     {0x80087274, "NotAtKeepDist"},  {0x8008728C, "AtKeepDist"},     {0x800872A4, "CooledAndNotice"},
@@ -65,7 +66,7 @@ constexpr CondName kCondNames[] = {
 
 inline const char* CondName(uint32_t addr) {
     for (const auto& c : kCondNames)
-        if (c.addr == addr) return c.name;
+        if (GuestRegion::TryMap(c.addr) == addr) return c.name;
     static char b[4][16];
     static int k = 0;
     char* out = b[k++ & 3];

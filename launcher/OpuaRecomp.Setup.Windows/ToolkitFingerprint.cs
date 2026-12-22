@@ -89,9 +89,10 @@ internal static class ToolkitFingerprint
         var workspace = InstalledLayout.Workspace(root);
         var entries = new SortedDictionary<string, string>(StringComparer.Ordinal);
 
-        // nodtool validates/extracts the user disc but does not influence generated products.
-        // Everything else in Toolkit can affect translation, compilation, linking, or copied
-        // runtime support and therefore belongs to the compile identity.
+        // Setups up to 1.1.x shipped nodtool.exe here to read the user's disc; it never influenced generated
+        // products, and an installation that still has it must keep its identity. Everything else in Toolkit can
+        // affect translation, compilation, linking, or copied runtime support and therefore belongs to the
+        // compile identity.
         AddDirectory(entries, root, toolkit, null,
             cancellationToken,
             file => !Path.GetFileName(file).Equals("nodtool.exe", StringComparison.OrdinalIgnoreCase));

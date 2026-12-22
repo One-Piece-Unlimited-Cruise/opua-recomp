@@ -28,7 +28,7 @@
 #include <cstdlib>
 
 namespace {
-constexpr uint32_t kSoundStartAddr = 0x80046874u;  /*uc2:801AFD80*/
+const uint32_t kSoundStartAddr = MKW_GADDR(80046874);  /*uc2:801AFD80*/
 }
 
 extern "C" void OpuaSe_SoundStart(CpuContext* ctx) {

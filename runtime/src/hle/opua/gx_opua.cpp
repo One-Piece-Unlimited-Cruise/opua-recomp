@@ -14,17 +14,17 @@
 extern "C" void OS_HLE_YieldToReadyPeers(CpuContext* ctx);
 
 namespace {
-constexpr uint32_t kGxSetDrawDoneAddr = 0x801A4778u;       /*uc2:802A0DF8*/
+const uint32_t kGxSetDrawDoneAddr = MKW_GADDR(801A4778);       /*uc2:802A0DF8*/
 // GXSetDrawDone clears this byte (stb at 801A47EC) and GXFinishInterruptHandler 801A4A34 sets it (801A4A60):
 // r13-0x6130. Same global as gx_internal.h kGxDrawDoneFlagAddr (MKWii 803867D8), kept here so this module does not
 // depend on the GX rebind batch.
-constexpr uint32_t kGxDrawDoneFlagOpua = 0x8044A910u;
+const uint32_t kGxDrawDoneFlagOpua = MKW_GADDR(8044A910);
 // GXSetDrawDoneCallback (801A49F0) stores the callback here (stw r30 at 801A4A10): r13-0x612C. /*uc2:806981C4*/
-constexpr uint32_t kGxDrawDoneCallbackAddr = 0x8044A914u;
+const uint32_t kGxDrawDoneCallbackAddr = MKW_GADDR(8044A914);
 // GXFinishInterruptHandler ends with OSWakeupThread(8018D49C) on the PE thread queue r13-0x6138 (801A4A98-801A4A9C).
 // OPUA has no GXWaitDrawDone, so nothing sleeps there; the wake is kept so the HLE does what the handler does.
-constexpr uint32_t kOsWakeupThreadAddr = 0x8018D49Cu;
-constexpr uint32_t kGxPeQueueAddr = 0x8044A908u;
+const uint32_t kOsWakeupThreadAddr = MKW_GADDR(8018D49C);
+const uint32_t kGxPeQueueAddr = MKW_GADDR(8044A908);
 }
 
 // GXSetDrawDone (801A4778): the SDK writes BP 0x45000002, flushes the FIFO, clears the draw-done flag and returns;

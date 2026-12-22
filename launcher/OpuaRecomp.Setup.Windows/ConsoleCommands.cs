@@ -9,7 +9,7 @@ internal static class ConsoleCommands
     {
         Console.Out.WriteLine($"{ProductNames.DisplayName} setup {ProductInfo.Version}");
         Console.Out.WriteLine(
-            $"Installs {ProductNames.DisplayName} from your own {ProductNames.GameTitle} disc ({ProductNames.GameId}):");
+            $"Installs {ProductNames.DisplayName} from your own {ProductNames.GameTitle} disc ({ProductNames.SupportedReleasesText}):");
         Console.Out.WriteLine("checks the image, extracts it, translates and compiles the game on this PC, and launches it.");
         Console.Out.WriteLine("Started without options, setup asks for the disc image and guides you through it.");
         Console.Out.WriteLine();
@@ -26,7 +26,8 @@ internal static class ConsoleCommands
         Console.Out.WriteLine();
         Console.Out.WriteLine($"Default install folder: {ProductInfo.DefaultInstallDirectory}");
         Console.Out.WriteLine("--sysconf: optional Wii system settings (NAND /shared2/sys/SYSCONF) copied into the game's NAND.");
-        Console.Out.WriteLine("Without it setup uses the one in your Dolphin user folder if there is one; the game also starts without.");
+        Console.Out.WriteLine("Without it setup uses the one in your Dolphin user folder if there is one, or creates a default one.");
+        Console.Out.WriteLine("Every install and repair writes a given or found SYSCONF again, replacing the one in the game's NAND.");
         Console.Out.WriteLine("--keep-build-files: keep the translated source and build tools (Toolkit, BuildWorkspace) after the");
         Console.Out.WriteLine("game is compiled. By default they are removed and only game\\ (with game\\assets\\) stays installed.");
         return 0;
@@ -105,9 +106,8 @@ internal static class ConsoleCommands
         {
             using var payload = PayloadArchive.OpenCurrent();
             var manifest = payload.ReadManifest();
-            var tool = payload.ExtractDiscTool(temp);
             reporter?.Progress(InstallStages.Validate, "Checking the Wii disc image...", 10);
-            var header = InputValidation.ReadDiscHeaderAsync(tool, command.GamePath!).GetAwaiter().GetResult();
+            var header = InputValidation.ReadDiscHeader(command.GamePath!);
             var release = InputValidation.EnsureCompatibleDisc(header, manifest);
             if (reporter is null)
                 Console.Out.WriteLine($"{header.GameId} ({header.InternalName}, {header.Region}, revision " +
@@ -216,7 +216,7 @@ internal static class ConsoleCommands
 
     /// <summary>
     /// Brings an existing installation up to date without the disc: rebuilds the game when its toolkit or inputs
-    /// moved, republishes copied runtime assets, and seeds a missing SYSCONF. The final inspection is authoritative,
+    /// moved, republishes copied runtime assets, and installs the SYSCONF again. The final inspection is authoritative,
     /// so success is reported only when the game is current.
     /// </summary>
     public static async Task<int> RepairProducts(CommandLine command, CancellationToken cancellationToken = default)
@@ -258,7 +258,8 @@ internal static class ConsoleCommands
         using var scratch = InstallScratchSpace.CreateInsideInstall(installDirectory, reporter);
         await service.RepairAsync(new ProductRepairService.ReconcileOptions { ScratchRoot = scratch.Root },
             cancellationToken);
-        SysconfSeed.EnsureSeeded(installDirectory, sysconfPath, reporter.Diagnostic);
+        SysconfSeed.EnsureSeeded(installDirectory, sysconfPath, reporter.Diagnostic,
+            SysconfLanguages.DefaultFor(installation.ReadInstallState()?.GameId ?? ProductNames.LegacyGameId));
 
         var after = InspectProducts(installation);
         if (after.RebuildRequired)

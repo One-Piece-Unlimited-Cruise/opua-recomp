@@ -99,22 +99,20 @@ public static class SysconfSeed
     }
 
     /// <summary>
-    /// Gives the NAND the runtime will use a SYSCONF when the user has one. An existing one is never replaced, because the game
-    /// and the runtime settings bar may already have written to it.
+    /// Installs the SYSCONF on every setup run, replacing the one the NAND has: the explicit file, else one found in a
+    /// Dolphin user folder. With neither, the NAND keeps the SYSCONF it has; when it has none, a default one
+    /// (<see cref="SysconfFile.CreateDefault"/>) in <paramref name="missingDefault"/>, the language of the installed
+    /// release, is created, or none when that is null.
     /// </summary>
     /// <returns>The SYSCONF path inside the NAND, or null when there is none and no source was found.</returns>
-    public static string? EnsureSeeded(string? installDirectory, string? explicitSource, Action<string> log)
+    public static string? EnsureSeeded(string? installDirectory, string? explicitSource, Action<string> log,
+        SysconfLanguage? missingDefault = null)
     {
         var nandRoot = ResolveNandRoot(installDirectory);
         var target = Path.Combine(nandRoot, NandRelativePath);
-        if (IsValidSysconf(target))
-        {
-            if (explicitSource is not null)
-                log($"The NAND already has a SYSCONF; {explicitSource} was not copied over it ({target}).");
-            return target;
-        }
+        var hadSysconf = IsValidSysconf(target);
 
-        string source;
+        string? source;
         if (explicitSource is not null)
         {
             source = Path.GetFullPath(explicitSource);
@@ -122,20 +120,38 @@ public static class SysconfSeed
         }
         else
         {
-            var found = FindDolphinSysconf();
-            if (found is null)
+            source = FindDolphinSysconf();
+        }
+
+        if (source is null)
+        {
+            if (hadSysconf)
             {
-                log(NotFoundNote);
-                return null;
+                log($"No Wii SYSCONF was given or found; the NAND keeps its SYSCONF ({target}).");
+                return target;
             }
-            source = found;
+            if (missingDefault is { } language) return WriteDefault(target, language, log);
+            log(NotFoundNote);
+            return null;
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         var temporary = target + ".tmp";
         File.Copy(source, temporary, overwrite: true);
         File.Move(temporary, target, overwrite: true);
-        log($"Seeded the NAND SYSCONF from {source}.");
+        log(hadSysconf
+            ? $"Replaced the NAND SYSCONF with {source}."
+            : $"Seeded the NAND SYSCONF from {source}.");
+        return target;
+    }
+
+    private static string WriteDefault(string target, SysconfLanguage language, Action<string> log)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        var temporary = target + ".tmp";
+        File.WriteAllBytes(temporary, SysconfFile.CreateDefault(language));
+        File.Move(temporary, target, overwrite: true);
+        log($"No Wii SYSCONF was found to copy; created one with the system language {language} ({target}).");
         return target;
     }
 }

@@ -112,7 +112,8 @@ redistributes the resulting binaries.
 | SQLite | 3.51.3 amalgamation | Public domain | <https://sqlite.org/> |
 | Tracy Profiler | pinned commit | BSD-3-Clause | <https://github.com/wolfpld/tracy> |
 | C++/WinRT | - | MIT (Microsoft) | <https://github.com/microsoft/cppwinrt> |
-| nodtool (disc image extraction) | v2.0.0-alpha.10 | MIT OR Apache-2.0 | <https://github.com/encounter/nod> |
+| nod (disc image reading; ported to C# in `launcher/OpuaRecomp.Setup.Common/Disc/`) | v2.0.0-alpha.10 | MIT OR Apache-2.0 (used under MIT) | <https://github.com/encounter/nod> |
+| NKit (legacy Wii NKit layout restore; ported in `launcher/OpuaRecomp.Setup.Common/Disc/DiscImage.cs`) | main (2026-12-19) | MIT | <https://github.com/Nanook/NKit> |
 
 ### Bundled in the setup installers (`launcher/`)
 

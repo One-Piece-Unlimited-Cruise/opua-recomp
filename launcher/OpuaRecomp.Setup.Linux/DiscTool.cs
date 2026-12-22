@@ -1,15 +1,16 @@
 using System.Security.Cryptography;
+using OpuaRecomp.Setup.Common.Disc;
 
 namespace OpuaRecomp.Setup.Linux;
 
 /// <summary>
-/// Validates and extracts the user's own One Piece Unlimited Adventure disc via `nodtool` (see
-/// OpuaRecomp.Setup.Common/NodToolProvider.cs), a prebuilt MIT/Apache-2.0 CLI from encounter/nod.
+/// Validates and extracts the user's own One Piece Unlimited Adventure disc with the setup's own disc reader
+/// (OpuaRecomp.Setup.Common/Disc, ported from encounter/nod, which the setup used to run as nodtool).
 /// </summary>
 internal static class DiscTool
 {
-    /// <summary>Files an extracted disc must contain, relative to its DATA root.</summary>
-    public static readonly string[] RequiredFiles =
+    /// <summary>Files an extracted disc of the release <paramref name="gameId"/> must contain, relative to its DATA root.</summary>
+    public static string[] RequiredFiles(string gameId) =>
     [
         Path.Combine("sys", "main.dol"),
         Path.Combine("sys", "boot.bin"),
@@ -19,25 +20,22 @@ internal static class DiscTool
 
     /// <summary>Validates and extracts the disc, returning the supported release it is.</summary>
     public static async Task<ProjectManifest> ValidateAndExtractAsync(
-        string isoPath, IReadOnlyList<ProjectManifest> releases, string assetsDirectory, string workspace,
-        string? nodToolBin, IInstallReporter reporter, CancellationToken cancellationToken)
+        string isoPath, IReadOnlyList<ProjectManifest> releases, string assetsDirectory,
+        IInstallReporter reporter, CancellationToken cancellationToken)
     {
         if (!File.Exists(isoPath)) throw new FileNotFoundException("The disc image does not exist.", isoPath);
-        // A packaged setup always passes the bundled nodtool. Only a plain git checkout downloads it, and
-        // does so with curl: HttpClient would pull .NET's GSSAPI shim into this Native AOT binary, which
-        // Apple's classic linker refuses to link for x86_64.
-        var nodTool = nodToolBin ?? await NodToolProvider.ResolveAsync(workspace, DownloadWithCurlAsync, cancellationToken);
 
-        // `nodtool info` only decodes the disc/partition headers (milliseconds); `nodtool extract` copies the whole
-        // data partition. The game id picks the release, so a wrong disc fails fast and an existing extraction is only
-        // reused for the same release.
+        // Reading the info only decodes the disc/partition headers (milliseconds); the extraction copies the whole
+        // data partition. The game id and disc revision pick the release, so a wrong disc fails fast and an existing
+        // extraction is only reused for the same release.
         reporter.Progress(InstallStages.ExtractDisc, "Reading the disc header", 2);
-        var info = NodToolInfoParser.Parse(await RunAsync(nodTool, ["info", isoPath], cancellationToken));
+        var info = DiscImage.ReadInfo(isoPath);
         var manifest = releases.FirstOrDefault(release =>
-                           string.Equals(info.GameId, release.GameId, StringComparison.Ordinal))
+                           string.Equals(info.GameId, release.GameId, StringComparison.Ordinal) &&
+                           info.Revision == release.DiscRevision)
                        ?? throw new InvalidOperationException(
-                           $"This disc is '{info.GameId}'. Only the NTSC-U release of {ProductNames.GameTitle} " +
-                           $"({ProjectManifest.Describe(releases)}) is supported. Use your own dump of that disc.");
+                           $"This disc is '{info.GameId}' revision {info.Revision}. Only these releases of {ProductNames.GameTitle} are supported: " +
+                           $"{ProjectManifest.Describe(releases)}. Use your own dump of one of them.");
 
         if (IsAlreadyExtracted(manifest, assetsDirectory))
         {
@@ -52,7 +50,8 @@ internal static class DiscTool
         Directory.CreateDirectory(assetsDirectory);
         File.Delete(Path.Combine(assetsDirectory, ExtractionMarker));
         if (Directory.Exists(dataDir)) Directory.Delete(dataDir, recursive: true);
-        await RunAsync(nodTool, ["extract", isoPath, dataDir, "-q"], cancellationToken);
+        await Task.Run(() => DiscImage.ExtractDataPartition(isoPath, dataDir, cancellationToken: cancellationToken),
+            cancellationToken);
 
         ValidateExtracted(dataDir, manifest);
         File.Copy(Path.Combine(dataDir, "sys", "main.dol"), Path.Combine(assetsDirectory, "main.dol"), overwrite: true);
@@ -67,19 +66,19 @@ internal static class DiscTool
         var dolSha = Sha256Of(Path.Combine(assetsDirectory, "main.dol"));
         var manifest = releases.FirstOrDefault(release => string.Equals(dolSha, release.DolSha256, StringComparison.Ordinal))
                        ?? throw new InvalidOperationException(
-                           $"Assets/main.dol (sha256 {dolSha}) is not the clean {ProductNames.GameId} main.dol " +
+                           $"Assets/main.dol (sha256 {dolSha}) is not the clean main.dol of a supported release " +
                            $"({ProjectManifest.Describe(releases)}).");
         ValidateExtracted(Path.Combine(assetsDirectory, "DATA"), manifest);
         return manifest;
     }
 
     /// <summary>
-    /// The extracted tree must be the clean RIPEAF disc: boot.bin names the game, main.dol has the pinned hash, and the
+    /// The extracted tree must be the clean disc of a supported release: boot.bin names the game, main.dol has the pinned hash, and the
     /// files the runtime and setup need are present.
     /// </summary>
     public static void ValidateExtracted(string dataDir, ProjectManifest manifest)
     {
-        var missing = RequiredFiles.Where(relative => !File.Exists(Path.Combine(dataDir, relative))).ToList();
+        var missing = RequiredFiles(manifest.GameId).Where(relative => !File.Exists(Path.Combine(dataDir, relative))).ToList();
         if (missing.Count > 0)
             throw new InvalidDataException(
                 $"The disc extraction is missing required {ProductNames.GameTitle} files: " +
@@ -137,33 +136,5 @@ internal static class DiscTool
     {
         using var stream = File.OpenRead(path);
         return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
-    }
-
-    private static Task DownloadWithCurlAsync(string url, string destination, CancellationToken cancellationToken) =>
-        RunAsync("curl", ["-fsSL", "--retry", "3", "-o", destination, url], cancellationToken, $"curl download of {url}");
-
-    private static async Task<string> RunAsync(string nodTool, string[] arguments, CancellationToken cancellationToken,
-        string? label = null)
-    {
-        var startInfo = new System.Diagnostics.ProcessStartInfo(nodTool)
-        {
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-        };
-        foreach (var argument in arguments) startInfo.ArgumentList.Add(argument);
-        using var process = System.Diagnostics.Process.Start(startInfo)
-            ?? throw new InvalidOperationException($"Failed to start {nodTool}.");
-        var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
-        await process.WaitForExitAsync(cancellationToken);
-        var stdout = await stdoutTask;
-        var stderr = await stderrTask;
-        if (process.ExitCode != 0)
-        {
-            throw new InvalidOperationException(
-                $"{label ?? "nodtool " + arguments[0]} failed (exit {process.ExitCode}): {stderr}{stdout}".Trim());
-        }
-        return stdout;
     }
 }

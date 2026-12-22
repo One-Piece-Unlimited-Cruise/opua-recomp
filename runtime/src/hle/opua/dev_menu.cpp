@@ -28,6 +28,7 @@
 #include "dev_pages.h"
 #include "hle_stubs.h"
 #include "abi_bridge.h"
+#include "game_text.h"
 #include "guest_call.h"
 #include "guest_function_imports.h"
 #include "memory.h"
@@ -46,35 +47,42 @@ namespace {
 
 using OpuaGuest::Call;
 
-constexpr uint32_t kAlloc = 0x80215208;
-constexpr uint32_t kPauseAllocFunc = 0x80360644, kPauseAllocLine = 0x383;
-constexpr uint32_t kMenuSize = 0xE8;
+const uint32_t kAlloc = MKW_GADDR(80215208);
+const uint32_t kPauseAllocFunc = MKW_GADDR(80360644);
+// WindowPauseMenu in RIPJAF lacks one word before +0x24: 0xD4 bytes, every field this file uses 4 lower (rows at +0x9C;
+// BuildRows 800dc0e4, Update 800db280), and its allocation is line 0x372 (80017ec0). M(off) takes the RIPEAF offset.
+// The other classes used here (WindowSteleList, WindowMenuItem, the item grid, WindowNumberSelect) are laid out alike.
+const uint32_t kMenuShift = OpuaText::Japanese() ? 4 : 0;
+uint32_t M(uint32_t off) { return off - kMenuShift; }
+const uint32_t kPauseAllocLine = OpuaText::Japanese() ? 0x372 : 0x383;
+const uint32_t kGameMenuSize = 0xD8 - kMenuShift, kMenuSize = kGameMenuSize + 0x10;  // room for rows 7 and 8
 constexpr uint32_t kCheatsRow = 7, kDebugRow = 8;
-constexpr uint32_t kBuildRows = 0x800E0D24, kReturnToTop = 0x800E07DC, kOnRowDecided = 0x800E05DC, kClose = 0x800E32E0,
-                   kDestroyRows = 0x800E14D4, kTreasureSelect = 0x800E0524, kPauseUpdate = 0x800DFDCC;
-constexpr uint32_t kSteleConstruct = 0x8013465C, kSteleUpdate = 0x801347C8, kSteleRefresh = 0x80134E60, kSteleClosed = 0x800E2E84;
-constexpr uint32_t kGetStr = 0x80043C6C, kGetTrig = 0x8004A8E0, kPlaySe = 0x8004656C;
-constexpr uint32_t kPitchAddr = 0x8044CC84;
+const uint32_t kBuildRows = MKW_GADDR(800E0D24), kReturnToTop = MKW_GADDR(800E07DC), kOnRowDecided = MKW_GADDR(800E05DC), kClose = MKW_GADDR(800E32E0),
+                   kDestroyRows = MKW_GADDR(800E14D4), kTreasureSelect = MKW_GADDR(800E0524), kPauseUpdate = MKW_GADDR(800DFDCC);
+const uint32_t kSteleConstruct = MKW_GADDR(8013465C), kSteleUpdate = MKW_GADDR(801347C8), kSteleRefresh = MKW_GADDR(80134E60), kSteleClosed = MKW_GADDR(800E2E84);
+const uint32_t kGetStr = MKW_GADDR(80043C6C), kGetTrig = MKW_GADDR(8004A8E0), kPlaySe = MKW_GADDR(8004656C);
+const uint32_t kPitchAddr = MKW_GADDR(8044CC84);
 constexpr float kPitch = 30.f, kGamePitch = 40.f;
-constexpr uint32_t kSteleTablePtr = 0x8044A300;
-constexpr uint32_t kCursorRow = 0x8044A2A4;  // the row BuildRows focuses (r13-0x679C)
+const uint32_t kSteleTablePtr = MKW_GADDR(8044A300);
+const uint32_t kCursorRow = MKW_GADDR(8044A2A4);  // the row BuildRows focuses (r13-0x679C)
 // Text helpers BuildRows uses.
-constexpr uint32_t kGetFontPtr = 0x800CFFD8, kTextCreate = 0x80264208, kGetHandle = 0x80009070, kPrintf = 0x802640BC,
-                   kSetFlagF7 = 0x800E12E4, kSetParam154 = 0x800E12FC, kColorSet = 0x800141BC, kSetColor12C = 0x800E1314,
-                   kSetGradient = 0x800BA198, kSetPrio = 0x800248B8, kSetPosition = 0x800090B8, kSetScaleAlpha = 0x8022E974,
-                   kWidgetCreate = 0x800B8A48, kNodeSetXY = 0x8004A818, kFindChild = 0x8023015C, kSetEventCb = 0x802B6294,
-                   kSetDown = 0x800B8BB4, kSetUp = 0x800B8BF4, kOnRowFocus = 0x800E0A54, kOnRowUnfocus = 0x800E0A74;
-constexpr uint32_t kWhite = 0x803E6B28;  // the gradient colour BuildRows gives every row (set at run time)
+const uint32_t kGetFontPtr = MKW_GADDR(800CFFD8), kTextCreate = MKW_GADDR(80264208), kGetHandle = MKW_GADDR(80009070), kPrintf = MKW_GADDR(802640BC),
+                   kSetFlagF7 = MKW_GADDR(800E12E4), kSetParam154 = MKW_GADDR(800E12FC), kColorSet = MKW_GADDR(800141BC), kSetColor12C = MKW_GADDR(800E1314),
+                   kSetGradient = MKW_GADDR(800BA198), kSetPrio = MKW_GADDR(800248B8), kSetPosition = MKW_GADDR(800090B8), kSetScaleAlpha = MKW_GADDR(8022E974),
+                   kWidgetCreate = MKW_GADDR(800B8A48), kNodeSetXY = MKW_GADDR(8004A818), kFindChild = MKW_GADDR(8023015C), kSetEventCb = MKW_GADDR(802B6294),
+                   kSetDown = MKW_GADDR(800B8BB4), kSetUp = MKW_GADDR(800B8BF4), kOnRowFocus = MKW_GADDR(800E0A54), kOnRowUnfocus = MKW_GADDR(800E0A74);
+const uint32_t kWhite = MKW_GADDR(803E6B28);  // the gradient colour BuildRows gives every row (set at run time)
 // Code cave CC-001 (0x80005C00-0x800060BF): the monument table (count, records pointer, found bytes for 256 rows)
 // and the strings: fixed slots (the Cheats label, the level title) and a ring of slots the Project::GetStr wrapper
 // fills on demand (WindowSteleList::RefreshText prints each string right after fetching it). The 0x14-byte records
 // (up to 256, name / description ids at +4 / +8) are a block from the game's allocator, made once.
-constexpr uint32_t kTable = 0x80005C00, kTableSize = 0xC + 0x100, kStrings = kTable + kTableSize, kStrSize = 96,
-                   kFixedSlots = 3, kRingSlots = 6, kCaveEnd = 0x800060C0;
+// The cave is at the same place in every release (projects/<release>/address_overrides.tsv).
+constexpr uint32_t kTableSize = 0xC + 0x100, kStrSize = 96, kFixedSlots = 3, kRingSlots = 6;
+const uint32_t kTable = MKW_GADDR(80005C00), kStrings = kTable + kTableSize;
 constexpr uint32_t kSlotLabel = 0, kSlotTitle = 1, kSlotCaption = 2;  // label: written right before each print
 constexpr uint32_t kMaxRows = 256, kRecordSize = 0x14;
 constexpr uint32_t kIdBase = 0x7FFF0000;  // name id = kIdBase + 2 * row, description id = + 1
-static_assert(kStrings + kStrSize * (kFixedSlots + kRingSlots) <= kCaveEnd, "cheats strings exceed code cave CC-001");
+static_assert(kTableSize + kStrSize * (kFixedSlots + kRingSlots) <= 0x4C0, "cheats strings exceed code cave CC-001");
 
 bool GuestPtr(uint32_t p) { return (p >= 0x80000000u && p < 0x81800000u) || (p >= 0x90000000u && p < 0x94000000u); }
 uint32_t VFunc(uint32_t obj, uint32_t off) { return Memory::Read32(Memory::Read32(obj + 4) + off); }
@@ -90,13 +98,14 @@ bool Enabled() {
 uint32_t g_bigMenu = 0;        // the pause menu allocated with room for rows 7 and 8
 uint32_t g_openRow = kCheatsRow;  // the row whose page is open (its text is the page title)
 uint32_t g_page = 0;           // the Cheats page (a WindowSteleList), 0 when closed
+bool g_pageBuilding = false;   // Construct already prints the first row's texts, before g_page is known
 uint32_t g_savedTable = 0;     // *(0x8044A300) before the page
 std::vector<std::shared_ptr<OpuaDev::Page>> g_stack;  // Cheats or Debug, then the nested lists
 
 uint32_t Str(uint32_t slot) { return kStrings + slot * kStrSize; }
 uint32_t PutStr(uint32_t slot, const std::string& s) {
     const uint32_t at = Str(slot);
-    const size_t n = std::min<size_t>(s.size(), kStrSize - 1);
+    const size_t n = OpuaText::FitBytes(s, kStrSize - 1);
     for (size_t i = 0; i < n; ++i) Memory::Write8(at + static_cast<uint32_t>(i), static_cast<uint8_t>(s[i]));
     Memory::Write8(at + static_cast<uint32_t>(n), 0);
     return at;
@@ -116,7 +125,7 @@ std::string RowName(const OpuaDev::Row& r) {
 }
 void FillTable(const CpuContext& c) {
     if (!g_records) {
-        g_records = Call(c, kAlloc, {kMaxRows * kRecordSize, 0x803557B6, 0x80363D27, 0x222});
+        g_records = Call(c, kAlloc, {kMaxRows * kRecordSize, MKW_GADDR(803557B6), MKW_GADDR(80363D27), 0x222});
         if (GuestPtr(g_records)) for (uint32_t k = 0; k < kMaxRows * kRecordSize; k += 4) Memory::Write32(g_records + k, 0);
         else g_records = 0;
     }
@@ -167,13 +176,14 @@ void TextWhite(const CpuContext& c, uint32_t handle) {
     Call(c, kSetGradient, {handle, kWhite, kWhite});
 }
 float RowY(uint32_t menu, int row) {
-    uint32_t b = Memory::Read32(menu + 0x90); float baseY; std::memcpy(&baseY, &b, 4);
+    uint32_t b = Memory::Read32(menu + M(0x90)); float baseY; std::memcpy(&baseY, &b, 4);
     return baseY + kPitch * static_cast<float>(row);
 }
-float RowX(uint32_t menu) { uint32_t b = Memory::Read32(menu + 0x8C); float baseX; std::memcpy(&baseX, &b, 4); return baseX - 20.f; }
+float RowX(uint32_t menu) { uint32_t b = Memory::Read32(menu + M(0x8C)); float baseX; std::memcpy(&baseX, &b, 4); return baseX - 20.f; }
 
-const char* RowLabel(uint32_t row) { return row == kDebugRow ? "Debug" : "Cheats"; }
-uint32_t RowText(uint32_t menu, uint32_t row) { return Memory::Read32(menu + 0xA0 + 8 * row); }
+std::string RowLabel(uint32_t row) { return row == kDebugRow ? OpuaText::Pick("Debug", u"デバッグ") : OpuaText::Pick("Cheats", u"チート"); }
+const char* RowName(uint32_t row) { return row == kDebugRow ? "Debug" : "Cheats"; }  // for the log
+uint32_t RowText(uint32_t menu, uint32_t row) { return Memory::Read32(menu + M(0xA0) + 8 * row); }
 
 void BuildRow(const CpuContext& c, uint32_t menu, uint32_t row) {
     PutStr(kSlotLabel, RowLabel(row));
@@ -181,7 +191,7 @@ void BuildRow(const CpuContext& c, uint32_t menu, uint32_t row) {
     const uint32_t obj = Call(c, kTextCreate, {Memory::Read32(fontPtr)});
     const uint32_t text = Call(c, kGetHandle, {obj});
     if (!GuestPtr(text)) return;
-    Memory::Write32(menu + 0xA0 + 8 * row, text);
+    Memory::Write32(menu + M(0xA0) + 8 * row, text);
     TextPrint(c, text, Str(kSlotLabel));
     Call(c, kSetFlagF7, {text, 1});
     Call(c, kSetParam154, {text}, {2.0});
@@ -193,9 +203,9 @@ void BuildRow(const CpuContext& c, uint32_t menu, uint32_t row) {
     const float x = RowX(menu), y = RowY(menu, static_cast<int>(row));
     NodePos(c, text, x, y);
     Call(c, kSetScaleAlpha, {Memory::Read32(text)}, {1.0});
-    const uint32_t widget = Call(c, kWidgetCreate, {Memory::Read32(menu + 0x28), 1});
+    const uint32_t widget = Call(c, kWidgetCreate, {Memory::Read32(menu + M(0x28)), 1});
     if (!GuestPtr(widget)) return;
-    Memory::Write32(menu + 0xA4 + 8 * row, widget);
+    Memory::Write32(menu + M(0xA4) + 8 * row, widget);
     Call(c, kNodeSetXY, {widget}, {x, y + 11.0});
     const uint32_t w = Memory::Read32(widget);
     const uint32_t child = Call(c, kFindChild, {w, 0});
@@ -208,7 +218,7 @@ void BuildRow(const CpuContext& c, uint32_t menu, uint32_t row) {
     Memory::Write32(w + 0x134, row);
     Memory::Write32(prio, 0x7C000);
     Call(c, kSetPrio, {widget, prio});
-    RT_LOG(RT_TAG_HLE) << "[opua] dev menu: pause row " << row << " \"" << RowLabel(row) << "\" built (text 0x" << std::hex << text
+    RT_LOG(RT_TAG_HLE) << "[opua] dev menu: pause row " << row << " \"" << RowName(row) << "\" built (text 0x" << std::hex << text
                        << ", widget 0x" << widget << std::dec << ")" << std::endl;
 }
 
@@ -216,8 +226,8 @@ void BuildRow(const CpuContext& c, uint32_t menu, uint32_t row) {
 void BuildExtraRows(const CpuContext& c, uint32_t menu) {
     BuildRow(c, menu, kCheatsRow);
     BuildRow(c, menu, kDebugRow);
-    const uint32_t row0 = Memory::Read32(menu + 0xA4), row6 = Memory::Read32(menu + 0xA4 + 6 * 8);
-    const uint32_t row7 = Memory::Read32(menu + 0xA4 + 8 * kCheatsRow), row8 = Memory::Read32(menu + 0xA4 + 8 * kDebugRow);
+    const uint32_t row0 = Memory::Read32(menu + M(0xA4)), row6 = Memory::Read32(menu + M(0xA4) + 6 * 8);
+    const uint32_t row7 = Memory::Read32(menu + M(0xA4) + 8 * kCheatsRow), row8 = Memory::Read32(menu + M(0xA4) + 8 * kDebugRow);
     if (!GuestPtr(row7) || !GuestPtr(row8)) return;
     Call(c, kSetDown, {row6, row7});
     Call(c, kSetDown, {row7, row8});
@@ -245,7 +255,7 @@ void ShowExtraRows(const CpuContext& c, uint32_t menu, uint32_t focused) {
 }
 
 uint32_t PadTrig(const CpuContext& c) {
-    const uint32_t base = 0x803E59B4;
+    const uint32_t base = MKW_GADDR(803E59B4);
     if (!Memory::Read32(base + 4)) return 0;
     const uint32_t obj = Memory::Read32(Memory::Read32(base));
     const uint32_t pad = GuestPtr(obj) ? Memory::Read32(obj + 0xF8) : 0;
@@ -267,14 +277,14 @@ void SetListRow(const CpuContext& c, uint32_t page, uint32_t row) {
     const uint32_t cursor = transform(Memory::Read32(page + 0x2C));
     if (GuestPtr(plate) && GuestPtr(cursor)) {
         Memory::Write32(cursor + 0x14, Memory::Read32(plate + 0x14));
-        Call(c, 0x80008970, {cursor, 0x80});
+        Call(c, MKW_GADDR(80008970), {cursor, 0x80});
     }
     for (uint32_t r : {old, row}) {
         if (r >= 6) continue;
         const uint32_t t = transform(Memory::Read32(page + 0x50 + 8 * r));
         if (!GuestPtr(t)) continue;
-        Memory::Write32(t + 0x10, Memory::Read32(r == row ? 0x8044D6CC : 0x8044D6C4));
-        Call(c, 0x80008970, {t, 0x80});
+        Memory::Write32(t + 0x10, Memory::Read32(r == row ? MKW_GADDR(8044D6CC) : MKW_GADDR(8044D6C4)));
+        Call(c, MKW_GADDR(80008970), {t, 0x80});
     }
 }
 std::vector<uint32_t> g_returnRows;  // per nested level: the Cheats list row that opened it
@@ -296,20 +306,22 @@ void CreateCheatsPage(const CpuContext& c, uint32_t menu, uint32_t row = kCheats
     FillTable(c);
     g_savedTable = Memory::Read32(kSteleTablePtr);
     Memory::Write32(kSteleTablePtr, kTable);
-    const uint32_t mem = Call(c, kAlloc, {0x84, 0x803557B6, 0x80363D27, 0x222});  // as SteleListMenuSelectFunc
+    const uint32_t mem = Call(c, kAlloc, {0x84, MKW_GADDR(803557B6), MKW_GADDR(80363D27), 0x222});  // as SteleListMenuSelectFunc
     if (!GuestPtr(mem)) { Memory::Write32(kSteleTablePtr, g_savedTable); return; }
+    g_pageBuilding = true;
     const uint32_t page = Call(c, kSteleConstruct, {mem});
+    g_pageBuilding = false;
     g_page = page;
-    Memory::Write32(menu + 0x44, page);
+    Memory::Write32(menu + M(0x44), page);
     Memory::Write32(page + 0x80, kSteleClosed);
     Memory::Write32(page + 0x7C, menu);
-    Memory::Write32(menu + 0x24, row);
-    RT_LOG(RT_TAG_HLE) << "[opua] dev menu: " << RowLabel(row) << " page opened (0x" << std::hex << page << std::dec << ")" << std::endl;
+    Memory::Write32(menu + M(0x24), row);
+    RT_LOG(RT_TAG_HLE) << "[opua] dev menu: " << RowName(row) << " page opened (0x" << std::hex << page << std::dec << ")" << std::endl;
 }
 
 void OpenPage(const CpuContext& c, uint32_t menu, uint32_t row) {
     Call(c, kOnRowDecided, {menu, row, 1});
-    const uint32_t map = Memory::Read32(Memory::Read32(Memory::Read32(menu + 0x30) + 4));
+    const uint32_t map = Memory::Read32(Memory::Read32(Memory::Read32(menu + M(0x30)) + 4));
     if (GuestPtr(map)) Call(c, VFunc(map, 0xE4), {map, 0});
     CreateCheatsPage(c, menu, row);
     Call(c, kPlaySe, {0x30000A1B});
@@ -333,9 +345,9 @@ void OpenPage(const CpuContext& c, uint32_t menu, uint32_t row) {
 //                                (below the first MAP entry; projects/opua/native_entries.tsv): close the page
 //                                (800da820) and reopen the Cheats list.
 //   + closes the menu as on the Item page (WindowPauseMenu::Update state 0, page at +0x38).
-constexpr uint32_t kWmiConstruct = 0x800D2FA8, kWmiSetClose = 0x800D3AF0, kWmiClose = 0x800DA820,
-                   kSteleDestruct = 0x80134728, kNamedFind = 0x8002D73C, kGridRefresh = 0x800E5A54,
-                   kGridSetCursor = 0x800E6254, kItemsClosedCb = 0x80003FF0;
+const uint32_t kWmiConstruct = MKW_GADDR(800D2FA8), kWmiSetClose = MKW_GADDR(800D3AF0), kWmiClose = MKW_GADDR(800DA820),
+                   kSteleDestruct = MKW_GADDR(80134728), kNamedFind = MKW_GADDR(8002D73C), kGridRefresh = MKW_GADDR(800E5A54),
+                   kGridSetCursor = MKW_GADDR(800E6254), kItemsClosedCb = 0x80003FF0;
 constexpr uint32_t kPageSlots = 35, kBagSize = 0x18 + kPageSlots * 0x10;
 uint32_t g_itemsWmi = 0;          // the Items grid page (a WindowMenuItem), 0 when closed
 uint32_t g_fakeBag = 0;           // the fake ItemBag (never freed: the page fades out after its close)
@@ -387,7 +399,7 @@ void RedrawGrid(const CpuContext& c, uint32_t grid) {
 
 void ItemsTitle(const CpuContext& c) {
     if (!HasExtraRows(g_bigMenu)) return;
-    PutStr(kSlotTitle, "Items  " + std::to_string(g_itemsPageNo + 1) + " / " + std::to_string(ItemsPages()));
+    PutStr(kSlotTitle, OpuaText::Pick("Items  ", u"アイテム　") + std::to_string(g_itemsPageNo + 1) + " / " + std::to_string(ItemsPages()));
     TextPrint(c, RowText(g_bigMenu, kCheatsRow), Str(kSlotTitle));
 }
 
@@ -395,25 +407,25 @@ void OpenItemsGrid(const CpuContext& c, uint32_t menu, uint32_t page) {
     g_itemIds = OpuaDev::ValidItemIds();
     if (g_itemIds.empty()) return;
     if (!g_fakeBag) {
-        g_fakeBag = Call(c, kAlloc, {kBagSize, 0x803557B6, 0x80363CBC, 0x1B8});
+        g_fakeBag = Call(c, kAlloc, {kBagSize, MKW_GADDR(803557B6), MKW_GADDR(80363CBC), 0x1B8});
         if (!GuestPtr(g_fakeBag)) { g_fakeBag = 0; return; }
     }
     g_itemsPageNo = 0;
     FillFakeBag(c);
     // The Cheats list goes away, as its own B would (without ReturnToTop: row 7 stays the title).
     Call(c, kSteleDestruct, {page, 1});
-    Memory::Write32(menu + 0x44, 0);
+    Memory::Write32(menu + M(0x44), 0);
     Memory::Write32(kSteleTablePtr, g_savedTable);
     g_page = 0;
     g_stack.clear();
-    const uint32_t mem = Call(c, kAlloc, {0x2D4, 0x803557B6, 0x80363CBC, 0x1B8});  // as ItemMenuSelectFunc
+    const uint32_t mem = Call(c, kAlloc, {0x2D4, MKW_GADDR(803557B6), MKW_GADDR(80363CBC), 0x1B8});  // as ItemMenuSelectFunc
     if (!GuestPtr(mem)) return;
     g_buildingItems = true;
     const uint32_t wmi = Call(c, kWmiConstruct, {mem, 0, 1, 0x7C});
     g_buildingItems = false;
     g_itemsWmi = wmi;
-    Memory::Write32(menu + 0x38, wmi);
-    Memory::Write32(menu + 0x24, 0);
+    Memory::Write32(menu + M(0x38), wmi);
+    Memory::Write32(menu + M(0x24), 0);
     Call(c, kWmiSetClose, {wmi, kItemsClosedCb, menu});
     const uint32_t grid = Memory::Read32(wmi + 0x34);
     if (GuestPtr(grid)) {
@@ -435,12 +447,12 @@ void OpenItemsGrid(const CpuContext& c, uint32_t menu, uint32_t page) {
 
 // --- the pause menu ---------------------------------------------------------------------------------------------------
 extern "C" void OpuaDev_Alloc(CpuContext* ctx) {
-    const bool pause = ctx->gpr[5] == kPauseAllocFunc && ctx->gpr[6] == kPauseAllocLine && ctx->gpr[3] == 0xD8 && Enabled();
+    const bool pause = ctx->gpr[5] == kPauseAllocFunc && ctx->gpr[6] == kPauseAllocLine && ctx->gpr[3] == kGameMenuSize && Enabled();
     if (pause) ctx->gpr[3] = kMenuSize;
     GuestFunctions::NextTranslation(kAlloc)(ctx);
     if (pause) {
         g_bigMenu = ctx->gpr[3];
-        if (GuestPtr(g_bigMenu)) for (uint32_t k = 0xD8; k < kMenuSize; k += 4) Memory::Write32(g_bigMenu + k, 0);
+        if (GuestPtr(g_bigMenu)) for (uint32_t k = kGameMenuSize; k < kMenuSize; k += 4) Memory::Write32(g_bigMenu + k, 0);
     }
 }
 REGISTER_NATIVE_WRAPPER_AS(0x80215208, OpuaDev_Alloc, "OpuaDev_Alloc");
@@ -449,7 +461,7 @@ extern "C" void OpuaDev_BuildRows(CpuContext* ctx) {
     const uint32_t menu = ctx->gpr[3];
     const CpuContext c = *ctx;
     const bool big = menu == g_bigMenu && Enabled();
-    if (big) { WriteF(kPitchAddr, kPitch); for (uint32_t k = 0xD8; k < kMenuSize; k += 4) Memory::Write32(menu + k, 0); }
+    if (big) { WriteF(kPitchAddr, kPitch); for (uint32_t k = kGameMenuSize; k < kMenuSize; k += 4) Memory::Write32(menu + k, 0); }
     // BuildRows focuses rows[*(0x8044A2A4)], which has only 7 entries.
     if (big && Memory::Read32(kCursorRow) >= 7) Memory::Write32(kCursorRow, 0);
     GuestFunctions::NextTranslation(kBuildRows)(ctx);
@@ -500,7 +512,7 @@ extern "C" void OpuaDev_DestroyRows(CpuContext* ctx) {
     if (menu && menu == g_bigMenu) {
         try {
             for (uint32_t row : {kCheatsRow, kDebugRow}) {
-                const uint32_t at = menu + 0xA0 + 8 * row;
+                const uint32_t at = menu + M(0xA0) + 8 * row;
                 const uint32_t text = Memory::Read32(at), widget = Memory::Read32(at + 4);
                 if (GuestPtr(text)) { Call(c, VFunc(text, 0xC), {text}); Memory::Write32(at, 0); }
                 if (GuestPtr(widget)) {
@@ -530,21 +542,21 @@ REGISTER_NATIVE_WRAPPER_AS(0x800E0524, OpuaDev_TreasureSelect, "OpuaDev_Treasure
 
 extern "C" void OpuaDev_PauseUpdate(CpuContext* ctx) {
     const uint32_t menu = ctx->gpr[3];
-    const uint32_t state = Memory::Read32(menu + 0x24);
+    const uint32_t state = Memory::Read32(menu + M(0x24));
     const bool cheats = g_page && menu == g_bigMenu && (state == kCheatsRow || state == kDebugRow);
-    if (cheats) Memory::Write32(menu + 0x24, 5);  // a page is open: + closes it, B is the page's
+    if (cheats) Memory::Write32(menu + M(0x24), 5);  // a page is open: + closes it, B is the page's
     GuestFunctions::NextTranslation(kPauseUpdate)(ctx);
-    if (g_itemsWmi && menu == g_bigMenu && !Memory::Read32(menu + 0x38)) g_itemsWmi = 0;  // + closed the Items grid
+    if (g_itemsWmi && menu == g_bigMenu && !Memory::Read32(menu + M(0x38))) g_itemsWmi = 0;  // + closed the Items grid
     if (cheats) {
-        if (Memory::Read32(menu + 0x24) == 5) Memory::Write32(menu + 0x24, state);
-        if (!Memory::Read32(menu + 0x44)) { Memory::Write32(kSteleTablePtr, g_savedTable); g_page = 0; }  // + closed it all
+        if (Memory::Read32(menu + M(0x24)) == 5) Memory::Write32(menu + M(0x24), state);
+        if (!Memory::Read32(menu + M(0x44))) { Memory::Write32(kSteleTablePtr, g_savedTable); g_page = 0; }  // + closed it all
     }
 }
 REGISTER_NATIVE_WRAPPER_AS(0x800DFDCC, OpuaDev_PauseUpdate, "OpuaDev_PauseUpdate");
 
 extern "C" void OpuaDev_SteleClosed(CpuContext* ctx) {  // OnSteleListPageClosed(menu)
     const uint32_t menu = ctx->gpr[3];
-    const bool ours = g_page && menu == g_bigMenu && Memory::Read32(menu + 0x44) == g_page;
+    const bool ours = g_page && menu == g_bigMenu && Memory::Read32(menu + M(0x44)) == g_page;
     GuestFunctions::NextTranslation(kSteleClosed)(ctx);
     if (ours) {
         Memory::Write32(kSteleTablePtr, g_savedTable);
@@ -611,10 +623,10 @@ REGISTER_NATIVE_WRAPPER_AS(0x801347C8, OpuaDev_SteleUpdate, "OpuaDev_SteleUpdate
 extern "C" void OpuaDev_ItemsClosed(CpuContext* ctx) {  // the Items page's close callback (menu)
     const uint32_t menu = ctx->gpr[3];
     const CpuContext c = *ctx;
-    const uint32_t wmi = Memory::Read32(menu + 0x38);
+    const uint32_t wmi = Memory::Read32(menu + M(0x38));
     try {
         if (GuestPtr(wmi)) Call(c, kWmiClose, {wmi, 1, 0, 0});
-        Memory::Write32(menu + 0x38, 0);
+        Memory::Write32(menu + M(0x38), 0);
         g_itemsWmi = 0;
         CreateCheatsPage(c, menu);
         Refresh(c);
@@ -643,7 +655,7 @@ extern "C" void OpuaDev_GridInput(CpuContext* ctx) {  // the grid's cursor input
     const uint32_t rows = ours ? Memory::Read32(grid + 0x1C) : 0;
     const uint32_t row0 = ours ? Memory::Read32(grid + 0x44) : 0;
     const CpuContext c = *ctx;
-    GuestFunctions::NextTranslation(0x800E5FA4)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(800E5FA4))(ctx);
     if (!ours || rows < 2) return;
     const uint32_t row1 = Memory::Read32(grid + 0x44);
     int step = 0;
@@ -663,7 +675,7 @@ REGISTER_NATIVE_WRAPPER_AS(0x800E5FA4, OpuaDev_GridInput, "OpuaDev_GridInput");
 
 extern "C" void OpuaDev_IsConvertible(CpuContext* ctx) {
     if (g_itemsWmi) { ctx->gpr[3] = 1; return; }
-    GuestFunctions::NextTranslation(0x8003D988)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(8003D988))(ctx);
 }
 REGISTER_NATIVE_WRAPPER_AS(0x8003D988, OpuaDev_IsConvertible, "OpuaDev_IsConvertible");
 
@@ -679,39 +691,39 @@ REGISTER_NATIVE_WRAPPER_AS(0x800E5A54, OpuaDev_GridRefresh, "OpuaDev_GridRefresh
 
 extern "C" void OpuaDev_NoConvertBadge(CpuContext* ctx) {  // the grid's "cannot convert" badge test (id)
     if (g_itemsWmi || g_buildingItems) { ctx->gpr[3] = 0; return; }
-    GuestFunctions::NextTranslation(0x800CFC4C)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(800CFC4C))(ctx);
 }
 REGISTER_NATIVE_WRAPPER_AS(0x800CFC4C, OpuaDev_NoConvertBadge, "OpuaDev_NoConvertBadge");
 
 extern "C" void OpuaDev_IsSeen(CpuContext* ctx) {
     if (g_itemsWmi || g_buildingItems) { ctx->gpr[3] = 1; return; }
-    GuestFunctions::NextTranslation(0x8003FC54)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(8003FC54))(ctx);
 }
 REGISTER_NATIVE_WRAPPER_AS(0x8003FC54, OpuaDev_IsSeen, "OpuaDev_IsSeen");
 
 extern "C" void OpuaDev_MarkSeen(CpuContext* ctx) {
     if (g_itemsWmi || g_buildingItems) return;
-    GuestFunctions::NextTranslation(0x8003FC78)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(8003FC78))(ctx);
 }
 REGISTER_NATIVE_WRAPPER_AS(0x8003FC78, OpuaDev_MarkSeen, "OpuaDev_MarkSeen");
 
 extern "C" void OpuaDev_OpenConvertCount(CpuContext* ctx) {  // (wmi, bag, slot)
     const bool ours = g_itemsWmi && ctx->gpr[3] == g_itemsWmi;
-    if (ours) { PutStr(kSlotCaption, "Add how many?"); g_inOpenCount = true; }
-    GuestFunctions::NextTranslation(0x800D82C8)(ctx);
+    if (ours) { PutStr(kSlotCaption, OpuaText::Pick("Add how many?", u"いくつ追加しますか？")); g_inOpenCount = true; }
+    GuestFunctions::NextTranslation(MKW_GADDR(800D82C8))(ctx);
     g_inOpenCount = false;
 }
 REGISTER_NATIVE_WRAPPER_AS(0x800D82C8, OpuaDev_OpenConvertCount, "OpuaDev_OpenConvertCount");
 
 extern "C" void OpuaDev_ConvertRoom(CpuContext* ctx) {  // how many of the item fit in the orb (the count's max)
     if (g_inOpenCount) { ctx->gpr[3] = 99; return; }
-    GuestFunctions::NextTranslation(0x80119ED4)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(80119ED4))(ctx);
 }
 REGISTER_NATIVE_WRAPPER_AS(0x80119ED4, OpuaDev_ConvertRoom, "OpuaDev_ConvertRoom");
 
 extern "C" void OpuaDev_NumSelectConstruct(CpuContext* ctx) {  // (this, pos, size, max, min, cb, ctx, caption, prio)
     if (g_inOpenCount) { ctx->gpr[10] = Str(kSlotCaption); ctx->gpr[6] = 99; }  // the "/99" it prints
-    GuestFunctions::NextTranslation(0x800CC340)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(800CC340))(ctx);
 }
 REGISTER_NATIVE_WRAPPER_AS(0x800CC340, OpuaDev_NumSelectConstruct, "OpuaDev_NumSelectConstruct");
 
@@ -720,31 +732,31 @@ REGISTER_NATIVE_WRAPPER_AS(0x800CC340, OpuaDev_NumSelectConstruct, "OpuaDev_NumS
 // Unlimited Cruise Items page does: A destroys the window and calls the decide callback at once.
 extern "C" void OpuaDev_NumSelectUpdate(CpuContext* ctx) {
     const uint32_t ns = ctx->gpr[3];
-    if (g_itemsWmi && Memory::Read32(ns + 0x44) == g_itemsWmi && Memory::Read32(ns + 0x48) == 0x800D85B8) {
+    if (g_itemsWmi && Memory::Read32(ns + 0x44) == g_itemsWmi && Memory::Read32(ns + 0x48) == MKW_GADDR(800D85B8)) {
         const CpuContext c = *ctx;
-        const uint32_t pad = Call(c, 0x8003ADD4, {0});
+        const uint32_t pad = Call(c, MKW_GADDR(8003ADD4), {0});
         const uint32_t trig = GuestPtr(pad) ? Call(c, kGetTrig, {pad}) : 0;
         const int32_t value = static_cast<int32_t>(Memory::Read32(ns + 0x10));
         if ((trig & 0x10) && value > 0) {
-            Call(c, 0x800CD5D0, {ns});
+            Call(c, MKW_GADDR(800CD5D0), {ns});
             Call(c, kPlaySe, {0x30000A1B});
-            Call(c, 0x800D85B8, {static_cast<uint32_t>(value), g_itemsWmi});
+            Call(c, MKW_GADDR(800D85B8), {static_cast<uint32_t>(value), g_itemsWmi});
             return;
         }
     }
-    GuestFunctions::NextTranslation(0x800CCB00)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(800CCB00))(ctx);
 }
 REGISTER_NATIVE_WRAPPER_AS(0x800CCB00, OpuaDev_NumSelectUpdate, "OpuaDev_NumSelectUpdate");
 
 extern "C" void OpuaDev_ConvertDecide(CpuContext* ctx) {  // OnConvertCountDecide(count, wmi)
     const uint32_t wmi = ctx->gpr[4];
-    if (!g_itemsWmi || wmi != g_itemsWmi) { GuestFunctions::NextTranslation(0x800D85B8)(ctx); return; }
+    if (!g_itemsWmi || wmi != g_itemsWmi) { GuestFunctions::NextTranslation(MKW_GADDR(800D85B8))(ctx); return; }
     const int n = static_cast<int>(ctx->gpr[3]);
     const uint32_t bag = Memory::Read32(wmi + 0x78), slot = Memory::Read32(wmi + 0x7C);
     const uint32_t id = (bag == g_fakeBag && slot < kPageSlots) ? Memory::Read32(g_fakeBag + 0x18 + slot * 0x10) : 0;
     const CpuContext c = *ctx;
     ctx->gpr[3] = 0;  // the cancel path: the grid takes input again, nothing is converted
-    GuestFunctions::NextTranslation(0x800D85B8)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(800D85B8))(ctx);
     if (n > 0 && id) {
         try {
             OpuaDev::GrantItemById(c, id, n);
@@ -758,7 +770,7 @@ REGISTER_NATIVE_WRAPPER_AS(0x800D85B8, OpuaDev_ConvertDecide, "OpuaDev_ConvertDe
 // Project::GetStr(id): our ids name the rows' strings while the page lives.
 extern "C" void OpuaDev_GetStr(CpuContext* ctx) {
     const uint32_t id = ctx->gpr[3];
-    if (g_page && id >= kIdBase && id < kIdBase + 2 * kMaxRows) {
+    if ((g_page || g_pageBuilding) && id >= kIdBase && id < kIdBase + 2 * kMaxRows) {
         const uint32_t row = (id - kIdBase) / 2;
         const bool desc = (id - kIdBase) & 1;
         const std::string s = row < g_rows.size() ? (desc ? g_rows[row].desc : g_names[row]) : std::string();

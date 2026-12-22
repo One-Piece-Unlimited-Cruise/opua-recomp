@@ -66,20 +66,18 @@ x86-64-v2 covers Intel Core processors from Nehalem (2008) onward and AMD proces
     fi
 fi
 host_tools="$resources/tools/$host_arch"
-nodtool="$host_tools/nodtool"
 translator="$host_tools/Translator.Cli"
 setup_cli="$host_tools/opua-recomp-setup"
 ninja_bin="$host_tools/ninja"
 
 if [[ -z "$game" ]]; then
     game=$(/usr/bin/osascript <<'APPLESCRIPT'
-set selectedFile to choose file with prompt "Choose your own One Piece Unlimited Adventure disc image (NTSC-U, RIPEAF)"
+set selectedFile to choose file with prompt "Choose your own One Piece Unlimited Adventure disc image (NTSC-U RIPEAF or NTSC-J RIPJAF)"
 POSIX path of selectedFile
 APPLESCRIPT
 ) || exit 0
 fi
 
-[[ -x "$nodtool" ]] || fail 'the packaged nodtool is missing or not executable'
 [[ -x "$translator" ]] || fail 'the packaged Translator.Cli is missing or not executable'
 [[ -x "$setup_cli" ]] || fail 'the packaged opua-recomp-setup is missing or not executable'
 [[ -x "$cmake_bin" && -x "$ninja_bin" ]] || fail 'the packaged CMake or Ninja tool is missing'
@@ -88,19 +86,19 @@ if ! /usr/bin/xcode-select -p >/dev/null 2>&1; then
     /usr/bin/xcode-select --install || true
     exit 1
 fi
-for tool in "$nodtool" "$translator" "$setup_cli" "$cmake_bin" "$ninja_bin"; do
+for tool in "$translator" "$setup_cli" "$cmake_bin" "$ninja_bin"; do
     /usr/bin/lipo "$tool" -verify_arch "$host_arch" >/dev/null 2>&1 || \
         fail "the packaged $(basename "$tool") does not support $host_arch"
 done
 
 mkdir -p "$support_root" "$products"
 
-# The game boots without a Wii SYSCONF in the NAND, but uses the console settings in one when the user has it:
-# an existing one is kept, otherwise one from a Dolphin user folder is copied. seed-sysconf fails only for an explicit
-# file that is not a SYSCONF; the user may then pick another one or continue without.
-seed_args=()
+# Every run installs the Wii SYSCONF into the NAND: the given file, else one from a Dolphin user folder. With neither, the
+# NAND keeps its own, or gets a default one in the language of the disc's release. seed-sysconf fails only for an
+# explicit file that is not a SYSCONF; the user may then pick another one or continue without.
+seed_args=(--game "$game")
 if [[ -n "$sysconf" ]]; then seed_args+=(--sysconf "$sysconf"); fi
-if ! "$setup_cli" seed-sysconf ${seed_args[@]+"${seed_args[@]}"}; then
+if ! "$setup_cli" seed-sysconf "${seed_args[@]}"; then
     sysconf=$(/usr/bin/osascript <<'APPLESCRIPT'
 set selectedFile to choose file with prompt "That file is not a Wii SYSCONF. Choose the SYSCONF from your Wii (NAND /shared2/sys/SYSCONF) or from a Dolphin user folder (Wii/shared2/sys/SYSCONF), or cancel to continue without one."
 POSIX path of selectedFile
@@ -108,6 +106,8 @@ APPLESCRIPT
 ) || sysconf=""
     if [[ -n "$sysconf" ]]; then
         "$setup_cli" seed-sysconf --sysconf "$sysconf" || fail 'the chosen file is not a Wii SYSCONF'
+    else
+        "$setup_cli" seed-sysconf --game "$game" || fail 'the Wii system settings could not be created'
     fi
 fi
 
@@ -116,7 +116,7 @@ fi
 # shellcheck source=../build-cache.sh
 source "$workspace/launcher/build-cache.sh"
 "$workspace/launcher/macos/extract-disc.command" --workspace "$workspace" --game "$game" \
-    --assets-dir "$workspace/Assets" --nodtool "$nodtool"
+    --assets-dir "$workspace/Assets" --setup-cli "$setup_cli"
 opua_resolve_project "$workspace" "$workspace/Assets" >/dev/null || fail 'the extracted game cannot be built'
 
 icon_dir="$workspace/build/icon"

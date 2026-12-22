@@ -29,6 +29,25 @@ public class SdaAndGeneratorTests
 
         Assert.Contains("constexpr uint32_t SDA1_BASE = 0x8038F780u;", text);
         Assert.Contains("constexpr uint32_t SDA2_BASE = 0x8038E9C8u;", text);
+        // A project without project.disc_revision is revision 0.
+        Assert.Contains("inline constexpr uint32_t DISC_REVISION = 0u;", text);
+    }
+
+    [Fact]
+    public void RuntimeConfigGeneratorEmitsTheDiscRevision()
+    {
+        // Two releases can share a game id and differ by the disc revision (ROUJAF revision 0 and 1); the runtime
+        // picks its release facts by both.
+        var tempDir = Path.Combine(Path.GetTempPath(), "mkw_runtime_config_revision_tests");
+        Directory.CreateDirectory(tempDir);
+        var output = Path.Combine(tempDir, "RuntimeConfig.generated.h");
+
+        RuntimeConfigGenerator.GenerateConfigHeader(0x80623080u, 0x80626980u, output, "rev1", "ROUJAF",
+            discRevision: 1);
+        var text = File.ReadAllText(output);
+
+        Assert.Contains("inline constexpr const char* GAME_ID = \"ROUJAF\";", text);
+        Assert.Contains("inline constexpr uint32_t DISC_REVISION = 1u;", text);
     }
 
     [Fact]

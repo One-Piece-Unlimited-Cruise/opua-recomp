@@ -3,7 +3,8 @@ using System.Text.RegularExpressions;
 namespace OpuaRecomp.Setup.Linux;
 
 /// <summary>
-/// The facts this tool needs out of a projects/*/recomp.yml: the game id and the pinned main.dol SHA-256. Parsed
+/// The facts this tool needs out of a projects/*/recomp.yml: the game id, the disc revision (project.disc_revision, 0
+/// when absent) and the pinned main.dol SHA-256. Parsed
 /// literally line by line - the same approach launcher/build-cache.sh uses - rather than pulling in a YAML library,
 /// since the manifest has a fixed shape.
 /// </summary>
@@ -11,6 +12,7 @@ internal sealed class ProjectManifest
 {
     public required string Path { get; init; }
     public required string GameId { get; init; }
+    public int DiscRevision { get; init; }
     public required string DolSha256 { get; init; }
 
     public static ProjectManifest Load(string path)
@@ -18,6 +20,7 @@ internal sealed class ProjectManifest
         if (!File.Exists(path)) throw new FileNotFoundException("Translation project file is missing", path);
 
         string? gameId = null, dolSha = null;
+        var discRevision = 0;
         var section = "";
         var inputKey = "";
 
@@ -46,6 +49,8 @@ internal sealed class ProjectManifest
             {
                 var idMatch = Regex.Match(line, @"^\s*game_id:\s*(\S+)\s*$");
                 if (idMatch.Success) gameId = idMatch.Groups[1].Value;
+                var revisionMatch = Regex.Match(line, @"^\s*disc_revision:\s*(\d+)\s*$");
+                if (revisionMatch.Success) discRevision = int.Parse(revisionMatch.Groups[1].Value);
             }
         }
 
@@ -55,10 +60,10 @@ internal sealed class ProjectManifest
                 $"{path} does not pin project.game_id and inputs.dol.sha256; the project file is not the shape this tool expects.");
         }
 
-        return new ProjectManifest { Path = path, GameId = gameId, DolSha256 = dolSha };
+        return new ProjectManifest { Path = path, GameId = gameId, DiscRevision = discRevision, DolSha256 = dolSha };
     }
 
-    /// <summary>Every supported release: one per projects/*/recomp.yml (today only projects/opua, RIPEAF).</summary>
+    /// <summary>Every supported release: one per projects/*/recomp.yml (opua RIPEAF, opua-jp RIPJAF).</summary>
     public static IReadOnlyList<ProjectManifest> LoadAll(string workspace)
     {
         var projects = Directory.EnumerateDirectories(System.IO.Path.Combine(workspace, "projects"))
@@ -73,5 +78,6 @@ internal sealed class ProjectManifest
     }
 
     public static string Describe(IEnumerable<ProjectManifest> projects) =>
-        string.Join(", ", projects.Select(project => project.GameId));
+        string.Join(", ", projects.Select(project =>
+            project.DiscRevision == 0 ? project.GameId : $"{project.GameId} revision {project.DiscRevision}"));
 }

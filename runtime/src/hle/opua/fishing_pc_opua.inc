@@ -9,8 +9,8 @@
 // The hook: any WiiMotion gesture (+0x1320 != 0) in states 3 / 4 / 6 with +0x24 == 0. B (trig 0x8000) reels a line
 // in only while it is out; D-pad Right (CharaAction::ToolSelectCheck 80020f3c) puts the rod away.
 #define FISHING_PC_READY 1
-#define FISHING_UPDATE_ADDR 0x800519D4
-constexpr uint32_t kFishingUpdate = FISHING_UPDATE_ADDR;
+#define FISHING_UPDATE_ADDR MKW_GADDR(800519D4)
+const uint32_t kFishingUpdate = FISHING_UPDATE_ADDR;
 constexpr uint32_t kOffState = 0x14, kOffStep = 0x1C, kOffLineLength = 0x48;
 inline float RodCastPower(uint32_t work) {
     const uint32_t row = Memory::Read32(work + 0x80);

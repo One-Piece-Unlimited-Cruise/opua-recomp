@@ -1,0 +1,31 @@
+# Manual canonical (NTSC-U RIPEAF) -> NTSC-J RIPJAF rows for addresses tools/release-port.mjs cannot pair with certainty.
+# NTSC-U<TAB>RELEASE|none<TAB>evidence. They win over the matcher; rerun `node tools/release-port.mjs --release opua-jp`.
+80005C00	80005C00	code cave CC-001 80005C00-800060C0: all zero in both main.dol files, at the same place (padding of text section 0)
+8008E614	8008C758	EnemyObj::TaskUpdate: the only unpaired function between the pairs 8008E56C = 8008C6B0 and 8008E9E4 = 8008CACC (mnemonic similarity 0.95; 244 / 221 instructions)
+800D82C8	800D3F58	WindowMenuItem::OpenConvertCount: between the pairs 800D80F8 = 800D3E24 and 800D85B8 = 800D4204 (similarity 0.95)
+800DFDCC	800DB280	WindowPauseMenu::Update: same mnemonic sequence, 172 instructions, between 800DFB44 = 800DB000 and 800E07DC = 800DBC88
+800E0524	800DB9D8	TreasureMapMenuSelectFunc: the last of the identical 46-instruction select functions, directly before OnRowDecided in both DOLs
+800E05DC	800DBA90	WindowPauseMenu::OnRowDecided (similarity 0.98, 128 / 126 instructions), directly before ReturnToTop in both DOLs
+800E0A54	800DBEDC	OnRowFocus: same 8 instructions (lwz r3,0(r3); lwz r0,0x134; lwz r4,0x10; ...; b) after ReturnToTop; the row array is at menu +0x9C (NTSC-U +0xA0)
+800E0A74	800DBEFC	OnRowUnfocus (similarity 0.99), directly after OnRowFocus in both DOLs
+800E0D24	800DC0E4	WindowPauseMenu::BuildRows (similarity 0.96, 344 / 330 instructions), between 800E0C58 = 800DC06C and 800E12E4 = 800DC60C
+800F9C8C	800F4B44	same mnemonic sequence, 40 instructions, the only unpaired function between 800F99BC = 800F487C and 800F9EDC = 800F4D94
+802CA060	802C45F0	WPADInit: the only unpaired function between 802C9DF0 = 802C4384 and 802CA2C4 = 802C4844 (similarity 0.88; WPAD Jan 9 2007)
+802CB864	802C60FC	WPADGetInfoAsync: the only unpaired function between 802CB760 = 802C604C and 802CBA84 = 802C62BC (similarity 0.86)
+8019F080	none	AXGetMaxVoices (lwz r3,-0x61C4(r13); blr): not linked in RIPJAF
+801A6624	none	GXGetTexObjTlut (lwz r3,0x18(r3); blr): not linked in RIPJAF (the neighbours 801A6618 = 8019F0B0 and 801A662C = 8019F0BC touch)
+801C5B24	none	ISFS_GetFileStats: not linked in RIPJAF (no ioctl 0xb caller between 801C5A6C = 801C05FC and 801C5B5C = 801C06B4)
+801C5B58	none	ISFS_Seek thunk: not linked in RIPJAF
+801C6ED8	none	IOS_Seek: not linked in RIPJAF (801C6DF8 = 801C1950 and 801C6FC0 = 801C1A30 touch)
+8030CC78	none	NANDSeek: not linked in RIPJAF (8030CC00 = 80306E38 and 8030CD18 = 80306EB0 touch)
+8030CF6C	none	NANDGetLength: not linked in RIPJAF (8030CEF4 = 8030708C and 8030CFF4 = 80307104 touch)
+8030EDD8	none	NANDChangeDirAsync: not linked in RIPJAF
+8030EFEC	none	NANDGetCurrentDir: not linked in RIPJAF
+803557B6	8034CFCD	"WindowPauseMenu.cpp" string in both DOLs
+80363CBC	8035AB94	"ItemMenuSelectFunc" string, once in each DOL
+80363D27	8035ABFF	"SteleListMenuSelectFunc" string, once in each DOL
+803AD524	803A2D64	ItemDataManage (803AD51C = 803A2D5C) +8, the item records pointer
+803B3CF0	803A5290	__OSErrorTable[16]: RIPJAF OSCreateThread 80184BAC-80184BB4 lis 803a / addi 0x5250 / lwz 0x40
+803DFFC0	803D1580	gxData: __GXData pointer 80440DE8 (NTSC-U 8044E3E0) holds it
+8044A2A4	8043CD20	the row BuildRows focuses: lwz r0,-0x66C0(r13) at 800DC1B0 (NTSC-U -0x679C(r13) at 800E0E0C)
+8044CC84	8043F658	pause row pitch 40.0: lfs f29,-0x67A8(r2) at 800DC178 (NTSC-U -0x66FC(r2))

@@ -11,7 +11,7 @@ param(
 )
 
 # Produces launcher/dist/opua-recomp-setup.exe: the setup host with the game-code-free payload
-# (bundled translator, LLVM-MinGW, CMake, Ninja, nodtool, the runtime and aurora sources, the pinned
+# (bundled translator, LLVM-MinGW, CMake, Ninja, the runtime and aurora sources, the pinned
 # dependency sources and the precompiled aurora/runtime package) appended behind an OPUAPAY2 trailer.
 # The payload is xz-compressed tar parts with repeated files stored once (PayloadArchive.cs).
 # The user's own disc is translated and compiled on their machine; nothing game-derived ships.
@@ -41,7 +41,7 @@ $translatorProject = Join-Path $repoRoot 'translator\src\Translator.Cli\Translat
 # The setup host's assembly name; the release asset and the copy inside an installation share it.
 $setupName = 'opua-recomp-setup.exe'
 
-# Every supported release is one projects/<name>/recomp.yml (today only projects/opua, NTSC-U RIPEAF).
+# Every supported release is one projects/<name>/recomp.yml (projects/opua NTSC-U RIPEAF, projects/opua-jp NTSC-J RIPJAF).
 # Directories without one (the SDK symbol reference map used only by the rebind
 # tool) are not releases and are never staged.
 $releaseProjects = @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'projects') -Directory |
@@ -50,10 +50,15 @@ $releaseProjects = @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'projects')
 if ($releaseProjects.Count -eq 0) { throw 'No translation project defines a supported release.' }
 $supportedReleases = @(foreach ($releaseProject in $releaseProjects) {
     $pins = Get-OpuaProjectPins (Join-Path $releaseProject.FullName 'recomp.yml')
-    [ordered]@{ GameId = $pins.GameId; DolSha256 = $pins.DolSha256 }
+    [ordered]@{ GameId = $pins.GameId; DiscRevision = [int]$pins.DiscRevision; DolSha256 = $pins.DolSha256 }
 })
-foreach ($key in @('GameId', 'DolSha256')) {
-    $duplicates = @($supportedReleases | Group-Object { $_[$key] } | Where-Object Count -gt 1)
+# A release is a game id and disc revision; each pins its own main.dol.
+$releaseKeys = [ordered]@{
+    'game id and disc revision' = { "$($_['GameId']) revision $($_['DiscRevision'])" }
+    'main.dol digest' = { $_['DolSha256'] }
+}
+foreach ($key in $releaseKeys.Keys) {
+    $duplicates = @($supportedReleases | Group-Object $releaseKeys[$key] | Where-Object Count -gt 1)
     if ($duplicates.Count -gt 0) { throw "Two translation projects pin the same $($key): $($duplicates[0].Name)." }
 }
 # The audit reports by throwing, which aborts this run; nothing native has been invoked yet, so
@@ -233,14 +238,6 @@ $translator = Join-Path $publish 'translator\Translator.Cli.exe'
 Assert-File $setupHost 'Published setup host'
 Assert-File $translator 'Self-contained translator'
 
-# Resolved via the shared OpuaRecomp.Setup.Common.Cli helper (also used by build-appimage.sh on
-# Linux) rather than a separate download/version-pin copy here: it downloads and caches the same way
-# NodToolProvider.cs always does (launcher/artifacts/nodtool.exe)
-$nodToolCliProject = Join-Path $PSScriptRoot 'OpuaRecomp.Setup.Common.Cli'
-$nodTool = (& dotnet run --project $nodToolCliProject -c Release -- --workspace $repoRoot | Select-Object -Last 1)
-if ($LASTEXITCODE -ne 0) { throw "nodtool resolution failed with exit code $LASTEXITCODE." }
-Assert-File $nodTool 'Resolved nodtool'
-
 Write-Host '[2/6] Staging the explicit, game-code-free payload allowlist...'
 # The staged layout mirrors the installed layout exactly (Toolkit, BuildWorkspace): payload
 # identities hash relative paths, so the names here are part of the fingerprint contract.
@@ -254,12 +251,12 @@ Remove-OpuaUnusedToolkitFiles $toolkit
 Remove-OpuaDebugSections $toolkit
 [IO.Directory]::CreateDirectory((Join-Path $toolkit 'Translator')) | Out-Null
 Copy-Item -LiteralPath $translator -Destination (Join-Path $toolkit 'Translator\Translator.Cli.exe')
-Copy-Item -LiteralPath $nodTool -Destination (Join-Path $toolkit 'nodtool.exe')
 [IO.Directory]::CreateDirectory((Join-Path $toolkit 'Redist')) | Out-Null
 Copy-Item -Path (Join-Path $vcRuntime '*.dll') -Destination (Join-Path $toolkit 'Redist')
 Copy-Item -Path (Join-Path $vcRuntime '*.dll') -Destination (Join-Path $toolkit 'CMake\bin')
 Copy-Item -Path (Join-Path $vcRuntime '*.dll') -Destination (Join-Path $toolkit 'Ninja')
-Copy-Item -Path (Join-Path $vcRuntime '*.dll') -Destination $toolkit
+# No copy in Toolkit\ itself: the one there served nodtool.exe, which setups up to 1.1.x ran from Toolkit\ and which the
+# setup replaced with its own disc reader (OpuaRecomp.Setup.Common/Disc).
 
 Copy-Directory (Join-Path $repoRoot 'runtime') (Join-Path $workspace 'runtime')
 $stagedAurora = Join-Path $workspace 'third_party\aurora'
@@ -355,10 +352,12 @@ Copy-Item (Join-Path $auroraSource 'LICENSE') (Join-Path $payloadRoot 'licenses\
 # already shipped under BuildWorkspace\Dependencies and third_party\aurora, so they add
 # no third-party component and therefore no new license obligation.
 @"
-nodtool (disc image extraction)
+nod (disc image reading)
 
+The setup reads the disc image itself (OpuaRecomp.Setup.Common/Disc): its container readers (ISO, CISO, GCZ,
+WBFS, WIA, RVZ), Wii partition decryption, FST walk and extraction layout are ported from nod v2.0.0-alpha.10.
 Project: https://github.com/encounter/nod
-Dual-licensed under MIT OR Apache-2.0.
+Dual-licensed under MIT OR Apache-2.0; used here under the MIT license.
 
 MIT License
 
@@ -381,11 +380,37 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-"@ | Set-Content (Join-Path $payloadRoot 'licenses\nodtool-LICENSE-MIT.txt') -Encoding UTF8
+"@ | Set-Content (Join-Path $payloadRoot 'licenses\nod-LICENSE-MIT.txt') -Encoding UTF8
+@"
+NKit (legacy NKit image reading)
+
+The setup restores the layout of legacy Wii NKit images (.nkit.iso / .nkit.gcz) the way NKit's
+NKitAsIso.Wii.cs decodes them: FST offsets from the encoded gaps, NKit header fields and junk files
+(OpuaRecomp.Setup.Common/Disc/DiscImage.cs).
+Project: https://github.com/Nanook/NKit
+
+MIT License
+
+Copyright (c) 2018 Nanook
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of
+the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO
+THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+"@ | Set-Content (Join-Path $payloadRoot 'licenses\NKit-LICENSE-MIT.txt') -Encoding UTF8
 @"
 Microsoft Visual C++ Runtime
 
-Redistributable x64 runtime DLLs are included app-locally for nodtool and third-party renderer DLLs.
+Redistributable x64 runtime DLLs are included app-locally for the build tools and third-party renderer DLLs.
 Microsoft license terms: https://visualstudio.microsoft.com/license-terms/
 "@ | Set-Content (Join-Path $payloadRoot 'licenses\Microsoft-VC-Runtime.txt') -Encoding UTF8
 # Compute the payload's content identities once, here, with the same code every installed host

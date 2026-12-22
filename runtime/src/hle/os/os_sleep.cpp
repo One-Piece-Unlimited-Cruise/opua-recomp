@@ -287,6 +287,7 @@ extern "C" void OS__SleepTicks_HLE_801aaca8(CpuContext* ctx)
             return;
         }
 
+        VI_HLE_NoteThreadSleep(currentThread);
         ScheduleSleepTimer(currentThread, ticks);
         MarkParkOutstanding(currentThread);
         cpu->gpr[3] = currentThread;
@@ -435,6 +436,8 @@ extern "C" void OSSleepThread_HLE_801aa9b8(CpuContext* ctx)
             OS__RestoreInterrupts_801a65d4(irqState);
             return;
         }
+
+        VI_HLE_NoteThreadSleep(currentThread);
 
         // Mark thread as WAITING
         ::Memory::Write16(currentThread + 0x2C8u, 4);

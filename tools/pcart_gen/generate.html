@@ -49,6 +49,7 @@ const atlas = await (await fetch('/atlas.json')).json();
 const pics = [], previews = [];
 for (let n = 0; n < SPECS.length; n++) {
   const spec = SPECS[n];
+  if (atlas[n].same) { const u = pics.find(p => p.disc === 1 && p.id === spec.id); if (u) u.disc = 0; continue; }  // one entry serves both discs
   try {
     const im = await loadImg(`/frame/${n}.png`);
     const src = document.createElement('canvas'); src.width = im.width; src.height = im.height; origDraw.call(src.getContext('2d'), im, 0, 0);
@@ -78,8 +79,8 @@ for (let n = 0; n < SPECS.length; n++) {
     const a = pixelsOf(full.canvas).data, b = pixelsOf(re).data; let diff = 0; for (let i = 0; i < a.length; i++) diff = Math.max(diff, Math.abs(a[i] - b[i]));
     show(`${spec.note} 0x${spec.id.toString(16)} ops ${ops.length} maxdiff ${diff}`, src, full.canvas);
     previews.push({ note: spec.note, src, out: full.canvas });
-    pics.push({ note: spec.note, id: spec.id, atlas: atlas[n], shrink: !!spec.shrink, sources: spec.sources ?? [], srcW: src.width, srcH: src.height, w: split.canvas.width, h: split.canvas.height, ops, glyph: crop(split.canvas), diff });
-  } catch (e) { log(`FAIL ${spec.note} 0x${spec.id.toString(16)}: ${e.message}`); }
+    pics.push({ disc: spec.disc === 'jp' ? 2 : 1, note: spec.note, id: spec.id, atlas: atlas[n].atlas, shrink: !!spec.shrink, sources: spec.sources ?? [], srcW: src.width, srcH: src.height, w: split.canvas.width, h: split.canvas.height, ops, glyph: crop(split.canvas), diff });
+  } catch (e) { log(`FAIL ${spec.disc} ${spec.note} 0x${spec.id.toString(16)}: ${e.message}`); }
 }
 // Preview sheet: original | PC version, 2x, on a mid grey.
 const S = 2, colW = Math.max(...previews.map(p => p.src.width + p.out.width)) * S + 24;
@@ -91,5 +92,5 @@ const pg = pv.getContext('2d'); pg.fillStyle = '#4a5a6a'; pg.fillRect(0, 0, pv.w
 for (let c = 0; c < cols; c++) { let y = 0; for (let i = c * rowsPer; i < Math.min(previews.length, (c + 1) * rowsPer); i++) { const p = previews[i]; origDraw.call(pg, p.src, c * colW, y, p.src.width * S, p.src.height * S); origDraw.call(pg, p.out, c * colW + p.src.width * S + 8, y, p.out.width * S, p.out.height * S); y += rowH(i); } }
 await fetch('/preview', { method: 'POST', body: JSON.stringify({ png: pv.toDataURL('image/png') }) });
 const res = await fetch('/out', { method: 'POST', body: JSON.stringify(pics, (k, v) => (k === '_cv' ? undefined : v)) });
-log(`posted ${pics.length}/${SPECS.length} pictures: ${await res.text()}; max diff ${Math.max(...pics.map(p => p.diff))}`);
+log(`posted ${pics.length}/${SPECS.length} entries (${SPECS.length - pics.length} the same on both discs or failed): ${await res.text()}; max diff ${Math.max(...pics.map(p => p.diff))}`);
 </script>

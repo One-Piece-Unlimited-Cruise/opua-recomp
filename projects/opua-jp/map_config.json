@@ -1,0 +1,19 @@
+{
+  "title": "OPUA NTSC-J (RIPJAF)",
+  "sdkRanges": [
+    ["8017abf8", "801c54cc"],
+    ["802c2574", "80309ff0"],
+    ["8031ad48", "803418c0"]
+  ],
+  "fixed": {
+    "8000403c": "__start",
+    "800041a8": "__init_registers",
+    "80004238": "__init_data",
+    "80004338": "memcpy",
+    "80004388": "__fill_mem"
+  },
+  "notes": {
+    "sdkRanges": "Counterparts of the three RIPEAF spans (projects/opua/map_config.json), each found once in the RIPJAF main.dol by masked instruction bytes: 8017abf8 = 80182ad4 PPCMfmsr (60 instructions), 801c54cc = 801cab78, the C++ destructor after KPAD (40), 802c2574 = 802c7e38 THPInit (40), 80309ff0 = end of the last TPL function 80309f88 = 8030ffec (26), 8031ad48 = 80322ac4, first homebuttonLib function (40); 803418c0 = end of text. SDK builds: OS / DVD / WPAD Jan 9 2007, KPAD Nov 30 2006, HBM Dec 7 2006 (RIPEAF: OS Apr 24 2007, KPAD / WPAD May 17 2007, HBM May 7 2007).",
+    "fixed": "The boot functions are at the same addresses as in RIPEAF; __start = DOL entry 8000403c (header 0xE0)."
+  }
+}

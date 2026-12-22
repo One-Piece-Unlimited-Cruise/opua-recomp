@@ -492,7 +492,7 @@ extern "C" int32_t IPCCltInit_80193478(CpuContext* ctx)
 {
     // OPUA IPCCltInit runs once: it returns 0 when the done word r13-0x6040 (0x8044AA00) is set (lwz/bne at
     // 801c6354/801c636c) and sets it at 801c6374. WPAD's init calls it again after OSInit.
-    constexpr uint32_t kIpcCltInitDoneGlobal = 0x8044AA00u;
+    const uint32_t kIpcCltInitDoneGlobal = MKW_GADDR(8044AA00);
     if (Memory::Read32(kIpcCltInitDoneGlobal) != 0) {
         return 0;
     }
@@ -506,7 +506,7 @@ extern "C" int32_t IPCCltInit_80193478(CpuContext* ctx)
     // (0x80449344, stw at 801c63a8); IPCSetBufferLo(lo + 0x800) (addi at 801c6384, li r4,0x800 at 801c63a0).
     // UC2/MKWii reserved 0x1000 and the HLE never created the heap, which left the IOS heap id at -1.
     constexpr uint32_t kIosHeapSize = 0x800u;
-    constexpr uint32_t kIpcHeapIdGlobal = 0x80449344u;  // OPUA r13-0x76fc
+    const uint32_t kIpcHeapIdGlobal = MKW_GADDR(80449344);  // OPUA r13-0x76fc
     const uint32_t kIpcBufferLoGlobal = MKW_GADDR(8044A9E4 /*mkw:803867EC*/);
     uint32_t bufferLo = Memory::Read32(kIpcBufferLoGlobal);
     uint32_t newBufLo = bufferLo + kIosHeapSize;

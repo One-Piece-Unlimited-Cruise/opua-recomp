@@ -32,6 +32,7 @@
 #include "ai_view_font.h"
 #include "ai_view_names.h"
 #include "abi_bridge.h"
+#include "game_text.h"
 #include "guest_call.h"
 #include "guest_function_imports.h"
 #include "hle_stubs.h"
@@ -56,9 +57,9 @@ extern "C" int g_gxFrameCount;  // hle/gx/gx_copy.cpp, counted per GXCopyDisp
 namespace OpuaAiView {
 namespace {
 
-constexpr uint32_t kEnemyManagerPtr = 0x8044A188, kCharaManagerPtr = 0x80449FD8, kBattleCameraPtr = 0x80449FA8;
-constexpr uint32_t kZoneLists = 0x803AE990;
-constexpr uint32_t kGetZoneArea = 0x80089D8C, kGetEuler = 0x80009C38;
+const uint32_t kEnemyManagerPtr = MKW_GADDR(8044A188), kCharaManagerPtr = MKW_GADDR(80449FD8), kBattleCameraPtr = MKW_GADDR(80449FA8);
+const uint32_t kZoneLists = MKW_GADDR(803AE990);
+const uint32_t kGetZoneArea = MKW_GADDR(80089D8C), kGetEuler = MKW_GADDR(80009C38);
 constexpr uint32_t kOn = 0xFFE25A, kOff = 0x9FB4C4;
 constexpr float kPi = 3.14159265f;
 
@@ -357,14 +358,17 @@ void OnEnemy(const CpuContext& c, uint32_t e) {
 
 namespace {
 
-OpuaDev::Row Switch(std::string label, std::string desc, bool& v) {
+using OpuaText::Pick;
+
+// `label` also names the switch in the log.
+OpuaDev::Row Switch(const char* label, const char16_t* labelJa, std::string desc, bool& v) {
     OpuaDev::Row r;
-    r.label = std::move(label);
+    r.label = Pick(label, labelJa);
     r.desc = std::move(desc);
     r.value = v ? "ON" : "OFF";
     r.rgb = v ? kOn : kOff;
     bool* p = &v;
-    std::string name = r.label;
+    const std::string name = label;
     r.toggle = [p, name](const CpuContext&) {
         *p = !*p;
         RT_LOG(RT_TAG_HLE) << "[opua] ai: " << name << " " << (*p ? "on" : "off") << std::endl;
@@ -375,16 +379,16 @@ OpuaDev::Row Switch(std::string label, std::string desc, bool& v) {
 std::vector<OpuaDev::Row> Rows(const CpuContext&) {
     Settings& s = g_settings;
     std::vector<OpuaDev::Row> rows;
-    rows.push_back(Switch("View", "Show what each enemy's AI looks at and picks.", s.view));
-    rows.push_back(Switch("Mob rings", "A mob's AI ranges at its feet and its facing cone; lit while you are inside.", s.mobRings));
-    rows.push_back(Switch("Group rings", "An enemy zone's spawn ranges; lit while you are inside.", s.groupRings));
-    rows.push_back(Switch("Boss rings", "The distance a boss or CPU AI keeps to its target.", s.bossRings));
-    rows.push_back(Switch("Target lines", "A line from each enemy to its target, coloured by its state; the home point.", s.lines));
-    rows.push_back(Switch("Labels", "The state and AI type above each enemy.", s.labels));
-    rows.push_back(Switch("Inspector", "The nearest enemy's state, ranges, what it sees and its transitions.", s.inspector));
-    rows.push_back(Switch("Planner", "The boss or CPU AI: its behaviour, best node, target and distance.", s.planner));
-    rows.push_back(Switch("Decision log", "Every state change and decision, newest first.", s.log));
-    rows.push_back(Switch("Timeline", "Each enemy's state over the last 10 seconds.", s.timeline));
+    rows.push_back(Switch("View", u"表示", Pick("Show what each enemy's AI looks at and picks.", u"敵のＡＩが見ている物と行動を表示する。"), s.view));
+    rows.push_back(Switch("Mob rings", u"敵の範囲", Pick("A mob's AI ranges at its feet and its facing cone; lit while you are inside.", u"敵の足元にＡＩの範囲と視界を表示。中に入ると光る。"), s.mobRings));
+    rows.push_back(Switch("Group rings", u"出現範囲", Pick("An enemy zone's spawn ranges; lit while you are inside.", u"敵の出現範囲を表示。中に入ると光る。"), s.groupRings));
+    rows.push_back(Switch("Boss rings", u"ボスの間合い", Pick("The distance a boss or CPU AI keeps to its target.", u"ボスやＣＰＵが相手と保つ距離を表示。"), s.bossRings));
+    rows.push_back(Switch("Target lines", u"ターゲット線", Pick("A line from each enemy to its target, coloured by its state; the home point.", u"敵から狙う相手への線と元の位置を表示。"), s.lines));
+    rows.push_back(Switch("Labels", u"ラベル", Pick("The state and AI type above each enemy.", u"敵の上に状態とＡＩの種類を表示。"), s.labels));
+    rows.push_back(Switch("Inspector", u"詳細", Pick("The nearest enemy's state, ranges, what it sees and its transitions.", u"一番近い敵の状態、範囲、視界、変化を表示。"), s.inspector));
+    rows.push_back(Switch("Planner", u"行動計画", Pick("The boss or CPU AI: its behaviour, best node, target and distance.", u"ボスやＣＰＵの行動、相手、距離を表示。"), s.planner));
+    rows.push_back(Switch("Decision log", u"行動ログ", Pick("Every state change and decision, newest first.", u"状態の変化と判断を新しい順に表示。"), s.log));
+    rows.push_back(Switch("Timeline", u"タイムライン", Pick("Each enemy's state over the last 10 seconds.", u"敵ごとの状態を直近１０秒分表示。"), s.timeline));
     return rows;
 }
 
@@ -393,7 +397,7 @@ std::vector<OpuaDev::Row> Rows(const CpuContext&) {
 std::shared_ptr<OpuaDev::Page> AiPage() {
     auto p = std::make_shared<OpuaDev::Page>();
     p->title = "AI";
-    p->help = "A: switch";
+    p->help = Pick("A: switch", u"Ａ：切り替え");
     p->rows = Rows;
     return p;
 }
@@ -405,13 +409,13 @@ bool On() { return g_settings.view || Trace(); }
 
 void EvaluateNodeHook(CpuContext* ctx) {
     const uint32_t node = ctx->gpr[3], e = ctx->gpr[4];
-    if (!On() || !GuestPtr(node)) { GuestFunctions::NextTranslation(0x80095398)(ctx); return; }
+    if (!On() || !GuestPtr(node)) { GuestFunctions::NextTranslation(MKW_GADDR(80095398))(ctx); return; }
     const uint32_t cond = Memory::Read32(node + 8);
     g_condEnemy = e;
     g_condFn = cond;
     g_condRoll = -1;
     g_lastEvent = 0;
-    GuestFunctions::NextTranslation(0x80095398)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(80095398))(ctx);
     const uint32_t state = ctx->gpr[3];
     const float roll = g_condRoll;
     const int event = g_lastEvent;
@@ -426,7 +430,7 @@ void EvaluateNodeHook(CpuContext* ctx) {
 
 void MapEventHook(CpuContext* ctx) {
     const int event = static_cast<int>(ctx->gpr[4]);
-    GuestFunctions::NextTranslation(0x8008D020)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(8008D020))(ctx);
     g_lastEvent = event;
 }
 
@@ -434,7 +438,7 @@ void ChangeStateHook(CpuContext* ctx) {
     const uint32_t e = ctx->gpr[3];
     const int want = static_cast<int>(ctx->gpr[4]);
     const int before = On() && GuestPtr(e) ? S32(e + 0x6C) : -1;
-    GuestFunctions::NextTranslation(0x8008D1D4)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(8008D1D4))(ctx);
     if (before < 0) return;
     const int after = S32(e + 0x6C);
     if (after == before) return;
@@ -456,14 +460,14 @@ void ChangeStateHook(CpuContext* ctx) {
 }
 
 void RandHook(CpuContext* ctx) {
-    GuestFunctions::NextTranslation(0x8025AB84)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(8025AB84))(ctx);
     if (g_condFn) g_condRoll = 100.f * static_cast<float>(ctx->gpr[3]) / 4294967296.f;
 }
 
 void PlannerHook(CpuContext* ctx) {
     const uint32_t ai = ctx->gpr[3];
     const CpuContext c = *ctx;
-    GuestFunctions::NextTranslation(0x8012C914)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(8012C914))(ctx);
     if (!On() || !GuestPtr(ai)) return;
     Tick(c);
     Planner p;
@@ -815,7 +819,7 @@ void OpuaDev_DrawOverlays() { OpuaAiView::DrawPanels(); }
 // EnemyManager::UpdateSpawnZones 800887B8: once per field frame (EnemyManager::TaskUpdate phase 2), even with no enemy.
 extern "C" void OpuaAi_UpdateSpawnZones(CpuContext* ctx) {
     const CpuContext c = *ctx;
-    GuestFunctions::NextTranslation(0x800887B8)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(800887B8))(ctx);
     try { OpuaAiView::FrameHookPublic(c); } catch (...) {}
 }
 REGISTER_NATIVE_WRAPPER_AS(0x800887B8, OpuaAi_UpdateSpawnZones, "OpuaAi_UpdateSpawnZones");

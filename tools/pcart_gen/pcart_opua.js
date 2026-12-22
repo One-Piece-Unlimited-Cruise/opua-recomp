@@ -1,4 +1,4 @@
-// PC button art for One Piece Unlimited Adventure (RIPEAF), drawn in the browser by tools/pcart_gen (not in the game).
+// PC button art for One Piece Unlimited Adventure (RIPEAF and RIPJAF), drawn in the browser by tools/pcart_gen (not in the game).
 // Every picture that shows a Wii Remote / Nunchuk button is drawn again with the key or mouse button that the
 // recompilation's keyboard / mouse scheme sends for that button (runtime/src/hle/opua/wiimote_opua.cpp kBindings, fixed
 // bindings). The kinds icon / circle / strip / tuika are the Unlimited Cruise 1 Play tab's PcArt recipes
@@ -160,6 +160,7 @@ export class PcArt {
 // to reel; A / D lean, W raises the rod). Each keeps its own title strip, takes the panel of the Hold picture
 // (0xA00041), draws the keys, and sets the captions with the game's own caption letters (CaptionFont), so a new caption
 // such as "While Charging" reads in the pictures' face. img.sources[k] are the other pictures (spec.sources order).
+// The NTSC-J Hold picture is 120 px wide: its new picture is 132 like the others.
 const GUIDE_W = 132;
 export const FISH_KEYS = {
   fishCast: { code: 'Mouse0', label: 'LMB' }, fishHook: { code: 'Mouse2', label: 'RMB' },
@@ -182,6 +183,12 @@ function ruleRow(cv) {
 const CAPTION_LINES = [
   [0xa00041, 72, 15, 'Hold Button'], [0xa00042, 90, 17, 'While Shaking'], [0xa00042, 107, 14, 'Release A'],
   [0xa00043, 92, 15, 'Raise'], [0xa00044, 71, 15, 'Wind In'], [0xa00044, 147, 15, 'Rod Control', [[18, 27], [29, 35], [37, 46], [54, 63], [65, 72], [74, 83], [85, 90], [92, 99], [100, 107], [109, 112]]], [0xa00040, 88, 15, 'Shake'],
+];
+// The same on the NTSC-J disc (window/status/status.aar); ふる ... are the pictures' own captions.
+const CAPTION_LINES_JP = [
+  [0xa00041, 69, 17, '押さえる', [[29, 40], [44, 54], [59, 69], [75, 84]]], [0xa00042, 104, 17, 'Aボタンを放す'],
+  [0xa00043, 91, 17, 'ふり上げる', [[31, 42], [47, 54], [60, 71], [75, 86], [90, 100]]], [0xa00044, 69, 15, 'まきとり'],
+  [0xa00044, 144, 17, 'サオそうさ'], [0xa00040, 87, 17, 'ふる'],
 ];
 const SPACE = 2;
 // The caption ink alone, without the panel: neutral pixels (white fill, grey edge, black outline) stay; a navy pixel
@@ -206,9 +213,9 @@ function inkLayer(cv, y0, h) {
   return layer;
 }
 class CaptionFont {
-  constructor(byId) {
+  constructor(byId, lines) {
     this.lines = [];
-    for (const [id, cap, h, text, spans] of CAPTION_LINES) {
+    for (const [id, cap, h, text, spans] of lines) {
       const cv = byId(id); if (!cv) continue;
       const y0 = cap - 3, W = cv.width, d = cv.getContext('2d').getImageData(0, y0, W, h).data;
       const fill = x => { for (let y = 3; y < h - 1; y++) { const i = (y * W + x) * 4; if (d[i] > 215 && d[i + 1] > 215 && d[i + 2] > 215 && d[i + 3] > 200) return true; } return false; };
@@ -250,7 +257,7 @@ PcArt.prototype.guide = function (img, spec) {
   const byId = id => (id === spec.id ? img.canvas : img.sources?.[spec.sources.indexOf(id)]) ?? null;
   const src = img.canvas, base = byId(0xa00041);
   if (!base) throw new Error('guide: no base picture 0xA00041');
-  const cap = (this._cap ||= new CaptionFont(byId));
+  const cap = (this._cap ||= new CaptionFont(byId, spec.disc === 'jp' ? CAPTION_LINES_JP : CAPTION_LINES));
   const rows = spec.rows, top = ruleRow(src) + 2, btop = ruleRow(base) + 2;
   const rowH = r => (r.keys ? 33 : 0) + (r.cont ? 15 : 17) + 3;
   const H = top + 6 + rows.reduce((a, r) => a + rowH(r), 0) + 4;

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Extract a user-owned One Piece Unlimited Adventure disc image (NTSC-U, RIPEAF) for a local build.
+# Extract a user-owned One Piece Unlimited Adventure disc image (NTSC-U RIPEAF or NTSC-J RIPJAF) for a local build.
 # This script deliberately contains no game data and is intended for the macOS setup application and
 # for maintainers testing that setup path.
 set -euo pipefail
@@ -13,25 +13,26 @@ sha256() { shasum -a 256 "$1" | awk '{ print $1 }'; }
 
 usage() {
     cat <<'EOF'
-Usage: extract-disc.command --game IMAGE --assets-dir DIR --nodtool PATH [--workspace DIR]
+Usage: extract-disc.command --game IMAGE --assets-dir DIR --setup-cli PATH [--workspace DIR]
 
 Extracts a user-owned One Piece Unlimited Adventure image into DIR. The image must be
 the release a projects/*/recomp.yml in the workspace (default: this script's repository) pins
-(RIPEAF). The final layout is DIR/main.dol and DIR/DATA. Existing data is left untouched
-unless the complete new extraction passes its checks.
+(RIPEAF or RIPJAF). The final layout is DIR/main.dol and DIR/DATA. Existing data is left untouched
+unless the complete new extraction passes its checks. PATH is the opua-recomp-setup binary, which reads
+the disc image itself (disc-info, extract-disc).
 EOF
 }
 
 game=""
 assets_dir=""
-nodtool=""
+setup_cli=""
 workspace=$(cd "$script_dir/../.." && pwd)
 while (($#)); do
     case "$1" in
         --workspace) workspace=${2:-}; shift 2 ;;
         --game) game=${2:-}; shift 2 ;;
         --assets-dir) assets_dir=${2:-}; shift 2 ;;
-        --nodtool) nodtool=${2:-}; shift 2 ;;
+        --setup-cli) setup_cli=${2:-}; shift 2 ;;
         -h|--help) usage; exit 0 ;;
         *) fail "unknown option: $1" ;;
     esac
@@ -39,17 +40,19 @@ done
 
 [[ -f "$game" ]] || fail "disc image does not exist: $game"
 [[ -n "$assets_dir" ]] || fail "--assets-dir is required"
-[[ -x "$nodtool" ]] || fail "nodtool is not executable: $nodtool"
+[[ -x "$setup_cli" ]] || fail "opua-recomp-setup is not executable: $setup_cli"
 
 assets_dir=$(mkdir -p "$assets_dir" && cd "$assets_dir" && pwd)
 
 # The disc's game id selects the release, so an existing extraction is only reused for the same one.
 printf 'OPUABUILD:STEP:validate-disc Checking the selected disc image\n'
-disc_info=$("$nodtool" info "$game") || fail 'nodtool could not read the disc image'
+disc_info=$("$setup_cli" disc-info --game "$game") || fail 'the disc image could not be read'
 game_id=$(awk '/^Game ID: / { print $3; exit }' <<<"$disc_info")
-[[ -n "$game_id" ]] || fail 'nodtool did not report the disc game ID'
-project=$(opua_project_for_game "$workspace" "$game_id") ||
-    fail "this disc is $game_id; only the NTSC-U release of One Piece Unlimited Adventure (RIPEAF) is supported"
+[[ -n "$game_id" ]] || fail 'the disc header has no game ID'
+# disc-info prints the disc-level "Disc N, Revision R" line (the format nodtool info used).
+disc_revision=$(awk '/^Disc [0-9]+, Revision [0-9]+/ { print $4; exit }' <<<"$disc_info")
+project=$(opua_project_for_game "$workspace" "$game_id" "${disc_revision:-0}") ||
+    fail "this disc is $game_id revision ${disc_revision:-0}; only the NTSC-U (RIPEAF) and NTSC-J (RIPJAF) releases of One Piece Unlimited Adventure are supported"
 expected_dol_sha256=$(opua_project_pin "$project" dol)
 [[ -n "$expected_dol_sha256" ]] || fail "$project does not pin the clean $game_id main.dol digest"
 
@@ -70,10 +73,10 @@ cleanup() { rm -rf "$scratch"; }
 trap cleanup EXIT
 
 printf 'OPUABUILD:STEP:extract-disc Extracting the user-owned disc image\n'
-"$nodtool" extract "$game" "$scratch/extracted"
+"$setup_cli" extract-disc --game "$game" --out "$scratch/extracted"
 
 dol=$(find "$scratch/extracted" -type f -path '*/sys/main.dol' -print -quit)
-[[ -n "$dol" ]] || fail 'nodtool extraction did not contain sys/main.dol'
+[[ -n "$dol" ]] || fail 'the extraction did not contain sys/main.dol'
 data_root=$(dirname "$(dirname "$dol")")
 for relative in "${required_files[@]}"; do
     [[ -f "$data_root/$relative" ]] || fail "the extracted disc is missing $relative"

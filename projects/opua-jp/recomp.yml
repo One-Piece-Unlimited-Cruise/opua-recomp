@@ -1,0 +1,40 @@
+schema_version: 1
+workspace_root: ../..
+
+project:
+  id: opua-ripjaf
+  display_name: One Piece Unlimited Adventure NTSC-J
+  game_id: RIPJAF
+
+memory:
+  base: 0x80000000
+  size: 0x01800000          # MEM1 (24 MiB); DOL + bss end at 0x80442508 (bss 0x803A2AC0 + 0x9FA48)
+  sda_base: 0x804433E0      # r13, __init_registers 8000422c/80004230 (lis 0x8044 / ori 0x33e0) = data section 6 0x8043B3E0 + 0x8000
+  sda2_base: 0x80445E00     # r2,  __init_registers 80004224/80004228 (lis 0x8044 / ori 0x5e00) = data section 7 0x8043DE00 + 0x8000
+
+inputs:
+  dol:
+    # sys/main.dol of the DATA partition of the NTSC-J disc (revision 0), extracted into data/extract_jp/DATA (3,819,744 bytes)
+    path: data/extract_jp/DATA/sys/main.dol
+    sha256: 2ab61e026f0c9035c775a7c97e3b4c30b4309e25e93feb576888b06d98b24c02
+
+translation:
+  entry_points:
+    - 0x8000403C            # __start (DOL entry, header 0xE0)
+  function_map:
+    path: projects/opua-jp/MAP.txt
+  allow_unsupported_instructions: false
+
+runtime:
+  native_registration_root: runtime/src
+  native_abi_directories: []
+  # The runtime names guest addresses by their NTSC-U RIPEAF address (projects/opua); this release's counterparts.
+  address_map: projects/opua-jp/address_map.tsv
+  # Runtime features this release does not have (runtime/include/guest_abi/guest_region.h ReleaseHasFeature).
+  disabled_features: []
+
+output:
+  root: generated
+  functions: functions
+  runtime_config: RuntimeConfig.h
+  data_initializer: data_sections_init.cpp

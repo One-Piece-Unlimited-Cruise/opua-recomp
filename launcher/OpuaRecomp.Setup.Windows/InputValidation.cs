@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using OpuaRecomp.Setup.Common;
+using OpuaRecomp.Setup.Common.Disc;
 
 namespace OpuaRecomp.Setup.Windows;
 
@@ -17,19 +18,22 @@ internal static class InputValidation
         var extension = Path.GetExtension(gamePath);
         if (!SupportedDiscImageExtensions.Contains(extension))
             throw new InvalidDataException(
-                "Select a complete Wii disc image in ISO, GCM, GCZ, CISO, WBFS, WIA, or RVZ format.");
+                "Select a complete Wii disc image in ISO, GCM, GCZ, CISO, WBFS, WIA, or RVZ format (NKit .nkit.iso and .nkit.gcz too).");
     }
 
-    public static async Task<DiscHeader> ReadDiscHeaderAsync(string nodTool, string gamePath,
-        CancellationToken cancellationToken = default)
+    /// <summary>The disc header of the image (Common/Disc, the setup's port of nod's disc reading).</summary>
+    public static DiscHeader ReadDiscHeader(string gamePath)
     {
         ValidateExtension(gamePath);
-        var result = await ProcessRunner.RunAsync(nodTool,
-            ["info", Path.GetFullPath(gamePath)], null, cancellationToken);
-        if (result.ExitCode != 0)
-            throw new InvalidDataException("nodtool could not read this disc image. " + result.CombinedOutput.Trim());
-
-        var info = NodToolInfoParser.Parse(result.StandardOutput);
+        DiscInfo info;
+        try
+        {
+            info = DiscImage.ReadInfo(Path.GetFullPath(gamePath));
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException)
+        {
+            throw new InvalidDataException("This disc image could not be read. " + ex.Message, ex);
+        }
         return new DiscHeader
         {
             GameId = info.GameId,
@@ -51,15 +55,18 @@ internal static class InputValidation
         }
         : "Unknown";
 
-    /// <summary>The supported release this disc is, or a clear rejection naming the supported one.</summary>
+    /// <summary>The supported release this disc is (game id and disc revision), or a clear rejection naming the
+    /// supported ones.</summary>
     public static GameRelease EnsureCompatibleDisc(DiscHeader header, PayloadManifest manifest) =>
         manifest.SupportedReleases.FirstOrDefault(release =>
-            release.GameId.Equals(header.GameId, StringComparison.OrdinalIgnoreCase))
+            release.GameId.Equals(header.GameId, StringComparison.OrdinalIgnoreCase) &&
+            release.DiscRevision == header.Revision)
         ?? throw new InvalidDataException(
             "This build supports " + ProductNames.GameTitle + " " +
             string.Join(", ", manifest.SupportedReleases.Select(release =>
-                $"{RegionFromGameId(release.GameId)} ({release.GameId})")) +
-            $" only. The selected image is {header.GameId} ({header.InternalName}, {header.Region}).");
+                ProductNames.DescribeRelease(RegionFromGameId(release.GameId), release.GameId, release.DiscRevision))) +
+            $" only. The selected image is {header.GameId} ({header.InternalName}, {header.Region}, " +
+            $"revision {header.Revision}).");
 
     public static string Sha256File(string path)
     {

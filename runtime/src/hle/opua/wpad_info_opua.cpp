@@ -32,7 +32,7 @@
 #include <thread>
 
 namespace {
-constexpr uint32_t kWpadGetInfoAsync = 0x802CB864u;  /*uc2:802D1148*/
+const uint32_t kWpadGetInfoAsync = MKW_GADDR(802CB864);  /*uc2:802D1148*/
 constexpr uint32_t kWpadInfoSize = 0x18u;            // HBM keeps one per channel at stride 0x18 (80341F54)
 constexpr uint8_t kBatteryFull = 4;
 
@@ -77,7 +77,7 @@ REGISTER_NATIVE_REPLACEMENT_AS(0x802CB864, OpuaWpad_GetInfoAsync, "OpuaWpad_GetI
 // alarms, so the loop ran forever (80 M polls/s). While the state is not 3, service alarms and let 1 ms pass, as the
 // GKI_delay HLE does for BTA_Init's spin (os_init.cpp). OPUA_HLE_WUD_PUMP=0 turns it off.
 namespace {
-constexpr uint32_t kWudGetStatus = 0x802D718Cu;
+const uint32_t kWudGetStatus = MKW_GADDR(802D718C);
 constexpr uint32_t kWudStateSetup = 3;
 } // namespace
 

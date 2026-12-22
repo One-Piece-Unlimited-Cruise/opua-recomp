@@ -24,6 +24,7 @@
 
 #include "ai_view.h"
 #include "hle_stubs.h"
+#include "game_text.h"
 #include "guest_call.h"
 #include "guest_function_imports.h"
 #include "memory.h"
@@ -38,9 +39,11 @@ namespace OpuaDev {
 
 namespace {
 
+using OpuaText::Pick;
+
 using OpuaGuest::Call;
 constexpr uint32_t kOn = 0xFFE25A, kOff = 0x9FB4C4;  // ON / OFF colours
-constexpr uint32_t kCharaManagerPtr = 0x80449FD8, kEnemyManagerPtr = 0x8044A188;
+const uint32_t kCharaManagerPtr = MKW_GADDR(80449FD8), kEnemyManagerPtr = MKW_GADDR(8044A188);
 
 bool g_infiniteHp = false, g_infiniteSp = false, g_alwaysBreakShot = false, g_noKnockdown = false, g_freeze = false,
      g_instantLevelUp = false;
@@ -90,13 +93,13 @@ Row OnOff(std::string label, std::string desc, bool on, std::function<void(const
 std::vector<Row> GeneralRows(const CpuContext&) {
     InitFromEnv();
     std::vector<Row> rows;
-    rows.push_back(OnOff("Infinite HP", "Your HP never goes down.", g_infiniteHp, [](const CpuContext&) { g_infiniteHp = !g_infiniteHp; }));
-    rows.push_back(OnOff("Infinite SP", "Your SP never goes down.", g_infiniteSp, [](const CpuContext&) { g_infiniteSp = !g_infiniteSp; }));
-    rows.push_back(OnOff("Always Break Shot", "Every listed attack finishes a Break Shot.", g_alwaysBreakShot,
+    rows.push_back(OnOff(Pick("Infinite HP", u"ＨＰ無限"), Pick("Your HP never goes down.", u"ＨＰが減らなくなる。"), g_infiniteHp, [](const CpuContext&) { g_infiniteHp = !g_infiniteHp; }));
+    rows.push_back(OnOff(Pick("Infinite SP", u"ＳＰ無限"), Pick("Your SP never goes down.", u"ＳＰが減らなくなる。"), g_infiniteSp, [](const CpuContext&) { g_infiniteSp = !g_infiniteSp; }));
+    rows.push_back(OnOff(Pick("Always Break Shot", u"常にＢｒｅａｋＳｈｏｔ"), Pick("Every listed attack finishes a Break Shot.", u"表示中の攻撃がすべて【ＢｒｅａｋＳｈｏｔ】になる。"), g_alwaysBreakShot,
                          [](const CpuContext&) { g_alwaysBreakShot = !g_alwaysBreakShot; }));
-    rows.push_back(OnOff("No Knockdown", "Attacks never knock you down.", g_noKnockdown, [](const CpuContext&) { g_noKnockdown = !g_noKnockdown; }));
-    rows.push_back(OnOff("Freeze Enemies", "Enemies stop where they are.", g_freeze, [](const CpuContext&) { g_freeze = !g_freeze; }));
-    rows.push_back(OnOff("Instant Level Up", "Skills need only 1 XP per level.", g_instantLevelUp,
+    rows.push_back(OnOff(Pick("No Knockdown", u"ダウンしない"), Pick("Attacks never knock you down.", u"攻撃を受けても倒されなくなる。"), g_noKnockdown, [](const CpuContext&) { g_noKnockdown = !g_noKnockdown; }));
+    rows.push_back(OnOff(Pick("Freeze Enemies", u"敵を停止"), Pick("Enemies stop where they are.", u"敵がその場で動かなくなる。"), g_freeze, [](const CpuContext&) { g_freeze = !g_freeze; }));
+    rows.push_back(OnOff(Pick("Instant Level Up", u"すぐにレベルアップ"), Pick("Skills need only 1 XP per level.", u"技の熟練度がすぐに上がる。"), g_instantLevelUp,
                          [](const CpuContext&) { g_instantLevelUp = !g_instantLevelUp; }));
     return rows;
 }
@@ -109,8 +112,8 @@ std::vector<Row> GeneralRows(const CpuContext&) {
 // native ItemGet 800a4f4c makes: the tool pallet (ItemEquip) first, then the bag (ItemBag), then the pallet again.
 // ItemNum's count: 8003fa50(*(0x8044A048) + 0x10, id). The placeholder records (description "Reserve": 229,
 // "Development Item": 195 "Theme 7", "Elimination Planned": 213, 214) are left out: 225 items. dev_menu.cpp shows the ids in the game's item grid (vault entities/items).
-constexpr uint32_t kItemRecordsPtr = 0x803AD524, kItemRecordSize = 0x100, kGrantItemById = 0x800186E4,
-                   kItemCount = 0x8003FA50, kItemSetPtr = 0x8044A048;
+const uint32_t kItemRecordsPtr = MKW_GADDR(803AD524), kItemRecordSize = 0x100, kGrantItemById = MKW_GADDR(800186E4),
+                   kItemCount = MKW_GADDR(8003FA50), kItemSetPtr = MKW_GADDR(8044A048);
 
 std::string ItemText(uint32_t at, uint32_t max) {
     std::string t;
@@ -120,8 +123,17 @@ std::string ItemText(uint32_t at, uint32_t max) {
         t.push_back(ch == 0x0A ? ' ' : static_cast<char>(ch));
     }
     // @sao@ (rod stats) and @size@ (catch size) are placeholders the game's item text fills in: dropped here.
-    for (size_t a; (a = t.find('@')) != std::string::npos;) {
-        const size_t b = t.find('@', a + 1);
+    // In Shift-JIS text 0x40 is also a trail byte (0x81 0x40 is the full-width space).
+    auto findAt = [&t](size_t i) {
+        for (; i < t.size(); ++i) {
+            const uint8_t ch = static_cast<uint8_t>(t[i]);
+            if (OpuaText::Japanese() && ((ch >= 0x81 && ch <= 0x9F) || (ch >= 0xE0 && ch <= 0xFC))) { ++i; continue; }
+            if (ch == '@') return i;
+        }
+        return std::string::npos;
+    };
+    for (size_t a; (a = findAt(0)) != std::string::npos;) {
+        const size_t b = findAt(a + 1);
         if (b == std::string::npos) break;
         t.erase(a, b - a + 1);
     }
@@ -137,7 +149,8 @@ std::vector<uint32_t> ValidItems() {
         const uint32_t rec = base + id * kItemRecordSize;
         if (Memory::Read8(rec + 0x83) != id || !Memory::Read8(rec)) break;
         const std::string desc = ItemText(rec + 0x1A, 0x66);
-        if (desc == "Reserve" || desc == "Development Item" || desc == "Elimination Planned") continue;  // placeholders
+        // Placeholders; the JP disc's item_src.bin has 予備 / 開発項目 / 削除予定 in the same records.
+        if (desc == Pick("Reserve", u"予備") || desc == Pick("Development Item", u"開発項目") || desc == Pick("Elimination Planned", u"削除予定")) continue;
         ids.push_back(id);
     }
     return ids;
@@ -161,19 +174,19 @@ void GrantItem(const CpuContext& c, uint32_t id, int n) {
 std::vector<Row> CheatsRows(const CpuContext&) {
     std::vector<Row> rows;
     Row general;
-    general.label = "General";
-    general.desc = "HP, SP, Break Shot, knockdowns, enemies and skill levels.";
+    general.label = Pick("General", u"基本");
+    general.desc = Pick("HP, SP, Break Shot, knockdowns, enemies and skill levels.", u"ＨＰ、ＳＰ、攻撃、敵、技の熟練度の設定。");
     general.open = [] {
         auto p = std::make_shared<Page>();
-        p->title = "General";
-        p->help = "A: switch";
+        p->title = Pick("General", u"基本");
+        p->help = Pick("A: switch", u"Ａ：切り替え");
         p->rows = GeneralRows;
         return p;
     };
     rows.push_back(general);
     Row items;
-    items.label = "Items";
-    items.desc = "Add any item to your bag.";
+    items.label = Pick("Items", u"アイテム");
+    items.desc = Pick("Add any item to your bag.", u"好きなアイテムをバッグに追加する。");
     items.grid = true;
     rows.push_back(items);
     return rows;
@@ -187,8 +200,8 @@ int OwnedCount(const CpuContext& c, uint32_t id) { return ItemCount(c, id); }
 
 std::shared_ptr<Page> CheatsPage() {
     auto p = std::make_shared<Page>();
-    p->title = "Cheats";
-    p->help = "A: open";
+    p->title = Pick("Cheats", u"チート");
+    p->help = Pick("A: open", u"Ａ：開く");
     p->rows = CheatsRows;
     return p;
 }
@@ -196,13 +209,13 @@ std::shared_ptr<Page> CheatsPage() {
 // Debug: the Enemy AI view (ai_view.cpp), as the Unlimited Cruise recompilations' Debug > AI.
 std::shared_ptr<Page> DebugPage() {
     auto p = std::make_shared<Page>();
-    p->title = "Debug";
-    p->help = "A: open";
+    p->title = Pick("Debug", u"デバッグ");
+    p->help = Pick("A: open", u"Ａ：開く");
     p->rows = [](const CpuContext&) {
         std::vector<Row> rows;
         Row r;
         r.label = "AI";
-        r.desc = "Show what each enemy's AI sees and decides.";
+        r.desc = Pick("Show what each enemy's AI sees and decides.", u"敵のＡＩの視界と行動を表示する。");
         r.value = OpuaAiView::Get().view ? "ON" : "OFF";
         r.rgb = OpuaAiView::Get().view ? kOn : kOff;
         r.open = OpuaAiView::AiPage;
@@ -234,21 +247,21 @@ void Tick() {
 extern "C" void OpuaDev_StatusSetCurrent(CpuContext* ctx) {  // (st, value in whole units, opt)
     const uint32_t st = ctx->gpr[3];
     if (OpuaDev::Guarded(st) && static_cast<int64_t>(static_cast<int32_t>(ctx->gpr[4])) * 4096 < OpuaDev::Current(st)) return;
-    GuestFunctions::NextTranslation(0x80068F78)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(80068F78))(ctx);
 }
 REGISTER_NATIVE_WRAPPER_AS(0x80068F78, OpuaDev_StatusSetCurrent, "OpuaDev_StatusSetCurrent");
 
 extern "C" void OpuaDev_StatusSetCurrentFixed(CpuContext* ctx) {  // (st, value in 20.12, opt)
     const uint32_t st = ctx->gpr[3];
     if (OpuaDev::Guarded(st) && static_cast<int32_t>(ctx->gpr[4]) < OpuaDev::Current(st)) return;
-    GuestFunctions::NextTranslation(0x800180E0)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(800180E0))(ctx);
 }
 REGISTER_NATIVE_WRAPPER_AS(0x800180E0, OpuaDev_StatusSetCurrentFixed, "OpuaDev_StatusSetCurrentFixed");
 
 extern "C" void OpuaDev_StatusAddCurrent(CpuContext* ctx) {  // (st, delta in whole units, opt)
     const uint32_t st = ctx->gpr[3];
     if (OpuaDev::Guarded(st) && static_cast<int32_t>(ctx->gpr[4]) < 0) return;
-    GuestFunctions::NextTranslation(0x8002C8A0)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(8002C8A0))(ctx);
 }
 REGISTER_NATIVE_WRAPPER_AS(0x8002C8A0, OpuaDev_StatusAddCurrent, "OpuaDev_StatusAddCurrent");
 
@@ -256,7 +269,7 @@ REGISTER_NATIVE_WRAPPER_AS(0x8002C8A0, OpuaDev_StatusAddCurrent, "OpuaDev_Status
 extern "C" void OpuaDev_StatusSpDrain(CpuContext* ctx) {
     const uint32_t sp = OpuaDev::InfiniteSp() ? OpuaDev::LeaderStatus(1) : 0;
     const int32_t before = sp ? OpuaDev::Current(sp) : 0;
-    GuestFunctions::NextTranslation(0x8002A944)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(8002A944))(ctx);
     if (sp && OpuaDev::Current(sp) < before) Memory::Write32(sp + 4, static_cast<uint32_t>(before));
 }
 REGISTER_NATIVE_WRAPPER_AS(0x8002A944, OpuaDev_StatusSpDrain, "OpuaDev_StatusSpDrain");
@@ -267,8 +280,8 @@ REGISTER_NATIVE_WRAPPER_AS(0x8002A944, OpuaDev_StatusSpDrain, "OpuaDev_StatusSpD
 // and writes the SP record with an inlined copy of the setter (store at 8001334C), so none of the setters above sees it.
 // Put a lowered SP (current and flags) back after the update, as for the drain.
 namespace {
-constexpr uint32_t kSkillActionUpdate = 0x80013008, kRequestAction = 0x80015968, kHasSpForSkill = 0x80029310,
-                   kCanUseSkill = 0x8001263C;
+const uint32_t kSkillActionUpdate = MKW_GADDR(80013008), kRequestAction = MKW_GADDR(80015968), kHasSpForSkill = MKW_GADDR(80029310),
+                   kCanUseSkill = MKW_GADDR(8001263C);
 bool SecretSelfTestOn() { static const bool on = std::getenv("OPUA_SECRET_SELFTEST") != nullptr; return on; }
 }  // namespace
 
@@ -327,12 +340,12 @@ void SelfTest(const CpuContext& c, uint32_t leader) {
     const uint32_t dmg = Memory::Read32(leader + 0x3C);
     const uint32_t st0 = OpuaDev::GuestPtr(dmg) ? Memory::Read32(dmg + 0x70) : 0;
     g_enterKindIn = g_enterKindOut = -1;
-    OpuaGuest::Call(c, 0x8006892C, {hw, leader});
+    OpuaGuest::Call(c, MKW_GADDR(8006892C), {hw, leader});
     if (OpuaDev::GuestPtr(dmg))
         RT_LOG(RT_TAG_HLE) << "[opua] cheats selftest " << done << ": PlayObjDamage on=" << Memory::Read32(dmg) << " EnterFromHitWork kind "
                            << g_enterKindIn << " -> " << g_enterKindOut << ", damage state +0x70 " << st0 << " -> " << Memory::Read32(dmg + 0x70) << std::endl;
     const int32_t hp1 = OpuaDev::Current(hp), sp1 = OpuaDev::Current(sp);
-    OpuaGuest::Call(c, 0x8002C8A0, {sp, static_cast<uint32_t>(-20), 0});
+    OpuaGuest::Call(c, MKW_GADDR(8002C8A0), {sp, static_cast<uint32_t>(-20), 0});
     const int32_t sp2 = OpuaDev::Current(sp);
     RT_LOG(RT_TAG_HLE) << "[opua] cheats selftest " << done << ": switches hp=" << OpuaDev::InfiniteHp() << " sp=" << OpuaDev::InfiniteSp()
                        << " knockdown=" << OpuaDev::NoKnockdown() << " | knockdown hit: HP " << hp0 / 4096.0 << " -> " << hp1 / 4096.0
@@ -357,7 +370,7 @@ extern "C" void OpuaDev_EnemyTaskUpdate(CpuContext* ctx) {
     const bool ai = OpuaAiView::Get().view || OpuaAiView::Trace();
     const uint32_t enemy = (on || ai) ? OpuaDev::Deref(OpuaDev::Deref(ctx->gpr[3]) + 0x10) : 0;  // enemy = *(*task + 0x10)
     const CpuContext c = *ctx;
-    GuestFunctions::NextTranslation(0x8008E614)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(8008E614))(ctx);
     if (on && OpuaDev::GuestPtr(enemy)) {
         ++g_enemyTicks;
         if (Memory::Read32(enemy + 0x78) & 0x2000000u) ++g_enemyStopped;
@@ -379,8 +392,8 @@ REGISTER_NATIVE_WRAPPER_AS(0x8008E614, OpuaDev_EnemyTaskUpdate, "OpuaDev_EnemyTa
 // OPUA_TRACE_SKILLXP=1 logs the award's GetExpNeed calls and each award that changed a level or XP (=all: every
 // GetExpNeed call). OPUA_SKILLXP_SELFTEST=<s> drives the real award with a built hit (see SkillXpSelfTest).
 namespace {
-constexpr uint32_t kGetExpNeed = 0x8002A848, kAwardSkillXp = 0x8002992C, kAwardNeedReturn = 0x80029A94,
-                   kSkillLevelLimit = 0x801256CC;  // the award's limit gate: level < this (byte +0x35 of the record 8002ce38 returns)
+const uint32_t kGetExpNeed = MKW_GADDR(8002A848), kAwardSkillXp = MKW_GADDR(8002992C), kAwardNeedReturn = MKW_GADDR(80029A94),
+                   kSkillLevelLimit = MKW_GADDR(801256CC);  // the award's limit gate: level < this (byte +0x35 of the record 8002ce38 returns)
 int TraceSkillXp() {
     static const int on = [] { const char* v = std::getenv("OPUA_TRACE_SKILLXP"); return !v ? 0 : std::strcmp(v, "all") == 0 ? 2 : 1; }();
     return on;
@@ -511,7 +524,7 @@ extern "C" void OpuaDev_BreakShotUpdate(CpuContext* ctx) {
             Memory::Write32(bs + 0x58, 9);   // no last hit slot
         }
     }
-    GuestFunctions::NextTranslation(0x8016F9D0)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(8016F9D0))(ctx);
 }
 REGISTER_NATIVE_WRAPPER_AS(0x8016F9D0, OpuaDev_BreakShotUpdate, "OpuaDev_BreakShotUpdate");
 
@@ -548,7 +561,7 @@ extern "C" void OpuaDev_ApplyHitWork(CpuContext* ctx) {  // (hw, obj)
         }
     }
     g_inLeaderHit = leaderHit;
-    GuestFunctions::NextTranslation(0x8006892C)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(8006892C))(ctx);
     g_inLeaderHit = false;
 }
 REGISTER_NATIVE_WRAPPER_AS(0x8006892C, OpuaDev_ApplyHitWork, "OpuaDev_ApplyHitWork");
@@ -564,6 +577,6 @@ extern "C" void OpuaDev_EnterFromHitWork(CpuContext* ctx) {  // (damage = chara 
         if (IsKnockdownKind(kind, air) && !(kind == 13 && !air)) Memory::Write8(hw + 0xC, air ? 0xB : 1);
     }
     if (leaderDamage) g_enterKindOut = Memory::Read8(hw + 0xC);
-    GuestFunctions::NextTranslation(0x800AAB9C)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(800AAB9C))(ctx);
 }
 REGISTER_NATIVE_WRAPPER_AS(0x800AAB9C, OpuaDev_EnterFromHitWork, "OpuaDev_EnterFromHitWork");

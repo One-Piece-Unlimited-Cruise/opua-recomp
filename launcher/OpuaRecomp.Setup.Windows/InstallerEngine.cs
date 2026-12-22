@@ -1,4 +1,5 @@
 using OpuaRecomp.Setup.Common;
+using OpuaRecomp.Setup.Common.Disc;
 
 namespace OpuaRecomp.Setup.Windows;
 
@@ -42,8 +43,7 @@ internal sealed class InstallerEngine
         // The disc decides which release's inputs everything below expects, so it is identified before any reuse
         // decision or toolkit extraction.
         _reporter.Progress(InstallStages.Validate, "Checking the Wii disc image...", 1);
-        var nodTool = payload.ExtractDiscTool(Path.Combine(staging, "disc-tool"));
-        var header = await InputValidation.ReadDiscHeaderAsync(nodTool, options.GamePath, cancellationToken);
+        var header = InputValidation.ReadDiscHeader(options.GamePath);
         var release = InputValidation.EnsureCompatibleDisc(header, manifest);
 
         // An explicit SYSCONF is checked here, before hours of work. The NAND is only written after a successful
@@ -51,8 +51,6 @@ internal sealed class InstallerEngine
         var sysconfSource = options.SysconfPath is null ? null : Path.GetFullPath(options.SysconfPath);
         if (sysconfSource is not null && !SysconfSeed.IsValidSysconf(sysconfSource))
             throw new InvalidDataException(SysconfSeed.InvalidMessage(sysconfSource));
-        if (sysconfSource is null && !SysconfSeed.IsValidSysconf(PlannedSysconfPath(installDirectory, options.Portable)))
-            sysconfSource = SysconfSeed.FindDolphinSysconf();
 
         if (options.Portable)
         {
@@ -86,9 +84,7 @@ internal sealed class InstallerEngine
 
         var runtimeAssetsCurrent = sameToolkit && RuntimeAssetsAreCurrent(existing,
             candidateRuntimeAssetsFingerprint, cancellationToken);
-        var installedNodTool = Path.Combine(existing.ToolkitDirectory, "nodtool.exe");
-        var extractToolkit = !metadataOnly &&
-                             MustRefreshToolkit(sameToolkit, samePackageContent, File.Exists(installedNodTool));
+        var extractToolkit = !metadataOnly && MustRefreshToolkit(sameToolkit, samePackageContent);
         var extractWorkspace = !metadataOnly && (!sameToolkit || !runtimeAssetsCurrent);
 
         _reporter.Progress(InstallStages.ExtractToolkit, "Unpacking the local recompilation toolkit...", 4);
@@ -111,7 +107,7 @@ internal sealed class InstallerEngine
             PrepareMetadata(staging, manifest, BuildInstallState(existing.ReadInstallState(), installDirectory,
                 manifest, release, buildFilesRemoved: true));
             Publish(staging, installDirectory, [], cancellationToken, createShortcuts: firstInstall);
-            SeedSysconf(installDirectory, sysconfSource);
+            SeedSysconf(installDirectory, sysconfSource, release.GameId);
             return;
         }
 
@@ -143,7 +139,7 @@ internal sealed class InstallerEngine
                 AddRuntimeAssetPublicationEntries(releaseEntries, staging, installDirectory,
                     candidateRuntimeAssetsFingerprint, remainingCancellation);
             Publish(staging, installDirectory, releaseEntries, remainingCancellation, createShortcuts: firstInstall);
-            SeedSysconf(installDirectory, sysconfSource);
+            SeedSysconf(installDirectory, sysconfSource, release.GameId);
             if (!options.KeepBuildFiles) RemoveBuildFiles(existing, _reporter);
             return;
         }
@@ -155,12 +151,12 @@ internal sealed class InstallerEngine
         if (reusableGameAssets is null)
         {
             stagedGameAssets = Path.Combine(staging, "game-assets");
-            await ExtractGameAssetsAsync(nodTool, options.GamePath, stagedGameAssets, release, cancellationToken);
+            await ExtractGameAssetsAsync(options.GamePath, stagedGameAssets, release, cancellationToken);
         }
 
         await PublishToolkitAndBuildAsync(existing, staging, workspace, manifest, release, previousState,
             stagedGameAssets, createShortcuts: firstInstall, cancellationToken: cancellationToken);
-        SeedSysconf(installDirectory, sysconfSource);
+        SeedSysconf(installDirectory, sysconfSource, release.GameId);
         if (!options.KeepBuildFiles) RemoveBuildFiles(existing, _reporter);
     }
 
@@ -213,11 +209,12 @@ internal sealed class InstallerEngine
         reporter.Progress(InstallStages.Publish, "Installation complete.", 99);
     }
 
-    private void SeedSysconf(string installDirectory, string? source)
+    private void SeedSysconf(string installDirectory, string? source, string gameId)
     {
         try
         {
-            SysconfSeed.EnsureSeeded(installDirectory, source, _reporter.Diagnostic);
+            // Each release has one language: a NAND without a SYSCONF gets the release's (Japanese for NTSC-J).
+            SysconfSeed.EnsureSeeded(installDirectory, source, _reporter.Diagnostic, SysconfLanguages.DefaultFor(gameId));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -226,20 +223,8 @@ internal sealed class InstallerEngine
         }
     }
 
-    /// <summary>
-    /// The SYSCONF an installation at <paramref name="installDirectory"/> will read once published. A portable root
-    /// does not exist yet during the preflight, so its NAND is derived from where it will be created.
-    /// </summary>
-    private static string PlannedSysconfPath(string installDirectory, bool portable)
-    {
-        var nandRoot = portable
-            ? Path.Combine(PortableRoot.UserDataDirectory(Path.GetDirectoryName(installDirectory)!), "NAND")
-            : SysconfSeed.ResolveNandRoot(installDirectory);
-        return Path.Combine(nandRoot, SysconfSeed.NandRelativePath);
-    }
-
-    internal static bool MustRefreshToolkit(bool sameToolkit, bool samePackageContent, bool nodToolPresent) =>
-        !sameToolkit || !samePackageContent || !nodToolPresent;
+    internal static bool MustRefreshToolkit(bool sameToolkit, bool samePackageContent) =>
+        !sameToolkit || !samePackageContent;
 
     private static void AddComponent(List<InstallTransactionEntry> entries, string staging,
         string installDirectory, string name) =>
@@ -450,21 +435,24 @@ internal sealed class InstallerEngine
         }
     }
 
-    private async Task ExtractGameAssetsAsync(string nodTool, string gamePath, string destination,
+    private async Task ExtractGameAssetsAsync(string gamePath, string destination,
         GameRelease release, CancellationToken cancellationToken)
     {
         _reporter.Progress(InstallStages.ExtractDisc,
             "Extracting the game disc. This is the longest preparation step...", 6);
         // Extracted straight into a "DATA" subfolder so the published game\assets matches what
-        // Installation.GameDataDirectory and the runtime's dvd_root expect - nodtool extracts sys/ and files/
-        // directly into the directory it is given.
+        // Installation.GameDataDirectory and the runtime's dvd_root expect - the extraction writes sys/ and files/
+        // directly into the directory it is given (the layout of nodtool extract, which it replaces).
         var dataRoot = Path.Combine(destination, "DATA");
-        var extraction = await ProcessRunner.RunAsync(nodTool,
-            ["extract", Path.GetFullPath(gamePath), dataRoot, "-q"],
-            line => { if (!string.IsNullOrWhiteSpace(line)) _reporter.Diagnostic(line); },
-            cancellationToken);
-        if (extraction.ExitCode != 0)
-            throw new InvalidDataException("Game extraction failed. " + extraction.CombinedOutput.Trim());
+        try
+        {
+            await Task.Run(() => DiscImage.ExtractDataPartition(Path.GetFullPath(gamePath), dataRoot,
+                cancellationToken: cancellationToken), cancellationToken);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or EndOfStreamException)
+        {
+            throw new InvalidDataException("Game extraction failed. " + ex.Message, ex);
+        }
         ValidateExtractedGame(dataRoot, release);
     }
 

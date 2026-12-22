@@ -49,9 +49,9 @@
 
 namespace {
 
-constexpr uint32_t kSwitchAddr = 0x8027BEE8u;        /*uc2:803EDA74*/
-constexpr uint32_t kSwapFramePtrAddr = 0x8044AAF0u;  // r13-0x5F50: frame pointer of the switched-out side /*uc2:80698590*/
-constexpr uint32_t kCurrentFiberAddr = 0x8044AAF8u;  // r13-0x5F48: ALFiber being resumed (done byte at +0)
+const uint32_t kSwitchAddr = MKW_GADDR(8027BEE8);        /*uc2:803EDA74*/
+const uint32_t kSwapFramePtrAddr = MKW_GADDR(8044AAF0);  // r13-0x5F50: frame pointer of the switched-out side /*uc2:80698590*/
+const uint32_t kCurrentFiberAddr = MKW_GADDR(8044AAF8);  // r13-0x5F48: ALFiber being resumed (done byte at +0)
 constexpr uint32_t kFrameSize = 0xE8u;               /*uc2:0x1A0*/
 constexpr uint32_t kFramePc = 0xE0u;                 // PC slot of the switch frame
 constexpr uint32_t kFrameLr = 0xE4u;                 // LR slot of the switch frame

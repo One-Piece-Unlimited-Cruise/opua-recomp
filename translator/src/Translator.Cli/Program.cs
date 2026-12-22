@@ -49,6 +49,10 @@ if (functionMap is not null)
     GuestSaveRestoreThunks.Current = GuestSaveRestoreThunks.FromFunctionMap(functionMap);
 }
 var root = project?.WorkspaceRoot ?? Directory.GetCurrentDirectory();
+// A project that translates another release than the canonical one maps the runtime's canonical registrations
+// into its own addresses (recomp.yml runtime.address_map; tools/release-port.mjs).
+var releaseAddressMap = new Lazy<ReleaseAddressMap?>(() =>
+    project?.Runtime.AddressMapPath is { } addressMapPath ? ReleaseAddressMap.Load(addressMapPath) : null);
 if (helpRequested)
     return ShowCommandHelp(command);
 if (unrecognizedOption is not null)
@@ -65,7 +69,9 @@ var canonicalIrStore = new CanonicalIrStore();
 var inferredGuestAbi = new Lazy<InferredGuestFunctionAbiProvider>(() =>
     new InferredGuestFunctionAbiProvider(image.Value, canonicalIrStore));
 var runtimeNativeIndex = new Lazy<RuntimeNativeIndex>(() => RuntimeNativeIndexBuilder.Resolve(
-    RequireProject().Runtime.NativeRegistrationRoot, RequireProject().Runtime.NativeIndex, Console.Error));
+    RequireProject().Runtime.NativeRegistrationRoot, RequireProject().Runtime.NativeIndex, Console.Error)
+    .WithoutDisabledFeatures(RequireProject().Runtime.DisabledFeatures, RequireProject().Runtime.NativeRegistrationRoot, Console.Error)
+    .MapToRelease(releaseAddressMap.Value, Console.Error));
 // Void-stub signatures are only trusted as declared guest ABIs when the stub
 // lives under runtime.native_abi_directories (the vetted set); everywhere else
 // the C++ signature is documentation and the inferred ABI stays authoritative.
@@ -165,7 +171,9 @@ int RunEmitBuildShards()
             : Path.GetFullPath(nativeIndexOption);
         if (!Directory.Exists(nativeSourcePath) && !File.Exists(nativeIndexPath))
             throw new DirectoryNotFoundException(nativeSourcePath);
-        var nativeIndex = RuntimeNativeIndexBuilder.Resolve(nativeSourcePath, nativeIndexPath, Console.Error);
+        var nativeIndex = RuntimeNativeIndexBuilder.Resolve(nativeSourcePath, nativeIndexPath, Console.Error)
+            .WithoutDisabledFeatures(project.Runtime.DisabledFeatures, nativeSourcePath)
+            .MapToRelease(releaseAddressMap.Value);
         var result = TranslatedBuildShardEmitter.Emit(new TranslatedBuildShardOptions(
             Path.GetFullPath(baseMetadata),
             Path.GetFullPath(baseFunctions),
@@ -1407,7 +1415,9 @@ int RunGenerateDataInit()
     // Generate runtime configuration header with the manifest's SDA base pointers
     var (dataInitSda1Base, dataInitSda2Base) = loadedProject.RequireSdaBases();
     RuntimeConfigGenerator.GenerateConfigHeader(
-        dataInitSda1Base, dataInitSda2Base, runtimeConfigOutput, loadedProject.Identity.DisplayName);
+        dataInitSda1Base, dataInitSda2Base, runtimeConfigOutput, loadedProject.Identity.DisplayName,
+        loadedProject.Identity.GameId, releaseAddressMap.Value, loadedProject.Runtime.DisabledFeatures,
+        loadedProject.Identity.DiscRevision);
 
     // Generate the data section initializer
     var outputDir = Path.GetDirectoryName(output);
@@ -2112,7 +2122,11 @@ ProgramImage LoadImage()
         sda1Base,
         sda2Base,
         loadedProject.Output.RuntimeConfig,
-        loadedProject.Identity.DisplayName);
+        loadedProject.Identity.DisplayName,
+        loadedProject.Identity.GameId,
+        releaseAddressMap.Value,
+        loadedProject.Runtime.DisabledFeatures,
+        loadedProject.Identity.DiscRevision);
     Console.WriteLine(
         $"[translator] SDA bases: r13 (_SDA_BASE_) 0x{sda1Base:X8}, r2 (_SDA2_BASE_) 0x{sda2Base:X8} " +
         $"(entry 0x{dol.EntryPoint:X8}).");

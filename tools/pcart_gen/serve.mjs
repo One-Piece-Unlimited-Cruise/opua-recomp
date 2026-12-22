@@ -12,11 +12,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readAlar, readAltx, readAlig, readTpl, png } from './alar.mjs';
-import { SPECS } from './specs.js';
+import { SPECS, US_COUNT } from './specs.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const recomp = path.resolve(here, '..', '..');
-const files = process.env.OPUA_FILES ? path.resolve(process.env.OPUA_FILES) : path.join(recomp, 'data', 'extract', 'DATA', 'files');
+const discFiles = {
+  us: process.env.OPUA_FILES ? path.resolve(process.env.OPUA_FILES) : path.join(recomp, 'data', 'extract', 'DATA', 'files'),
+  jp: process.env.OPUA_JP_FILES ? path.resolve(process.env.OPUA_JP_FILES) : path.join(recomp, 'data', 'extract_jp', 'DATA', 'files'),
+};
 const out = path.join(recomp, 'runtime', 'src', 'hle', 'opua', 'pc_art.inc');
 const preview = path.join(recomp, 'build', 'logs', 'pcart_preview.png');
 const port = Number(process.env.PORT || 8791);
@@ -24,9 +27,10 @@ const types = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.html': 't
 
 // The picture `id` of pack `arc`: { atlasId (ALTX entry fileId, or 0 for an ALIG), w, h, rgba }.
 const packs = new Map();
-function picture(arc, id) {
-  if (!packs.has(arc)) packs.set(arc, readAlar(fs.readFileSync(path.join(files, arc))));
-  for (const e of packs.get(arc).entries) {
+function picture({ disc, arc }, id) {
+  const key = `${disc}:${arc}`;
+  if (!packs.has(key)) packs.set(key, readAlar(fs.readFileSync(path.join(discFiles[disc], arc))));
+  for (const e of packs.get(key).entries) {
     if (e.role === 0x42 && e.fileId === id) { const im = readAlig(e.data) ?? readTpl(e.data); return { atlasId: 0, ...im }; }
     if (e.role !== 0x40) continue;
     const tx = readAltx(e.data); if (!tx) continue;
@@ -36,6 +40,14 @@ function picture(arc, id) {
     return { atlasId: e.fileId, w: f.w, h: f.h, rgba };
   }
   throw new Error(`${arc}: no picture 0x${id.toString(16)}`);
+}
+
+// Whether the JP disc's picture of spec n (n >= US_COUNT) is the US one, pixel for pixel (a guide: and its sources).
+function sameAsUs(n) {
+  const j = SPECS[n], u = SPECS[n - US_COUNT];
+  if (j.rows && j.rows !== u.rows) return false;
+  const a = picture(u, u.id), b = picture(j, j.id);
+  return a.w === b.w && a.h === b.h && Buffer.compare(Buffer.from(a.rgba), Buffer.from(b.rgba)) === 0;
 }
 
 function hex(bytes) {
@@ -55,7 +67,8 @@ function writeInc(pics) {
     '// kind 0 drawImage, 1 clearRect (dx..dh), 2 drawImage of the caption ink of source rows f0..f0+f1 (pc_pictures.cpp CaptionInk);',
     '// src: 0 the picture itself, k the picture srcIds[k - 1].',
     'struct PcArtOp { uint8_t kind; uint8_t smooth; uint8_t src; float sx, sy, sw, sh, dx, dy, dw, dh; float m[6]; float f0, f1; };',
-    'struct PcArtPic { const char* note; uint32_t id; uint32_t atlas; uint8_t shrink; uint16_t srcW, srcH, w, h; const PcArtOp* ops; uint32_t opCount;',
+    '// disc: 0 every release (the NTSC-J disc has the same picture), 1 NTSC-U RIPEAF, 2 NTSC-J RIPJAF.',
+    'struct PcArtPic { uint8_t disc; const char* note; uint32_t id; uint32_t atlas; uint8_t shrink; uint16_t srcW, srcH, w, h; const PcArtOp* ops; uint32_t opCount;',
     '                  const uint32_t* srcIds; uint32_t srcCount;',
     '                  int16_t gx, gy; uint16_t gw, gh; const uint8_t* glyph; };',
     '',
@@ -72,7 +85,7 @@ function writeInc(pics) {
   });
   L.push('', 'static const PcArtPic kPcArtPics[] = {');
   const esc = s => s.replace(/[^\x20-\x7e]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`).replace(/"/g, '\\"');
-  pics.forEach((p, i) => L.push(`    {"${esc(p.note)}", 0x${p.id.toString(16).toUpperCase()}, 0x${p.atlas.toString(16).toUpperCase()}, ${p.shrink ? 1 : 0}, ${p.srcW}, ${p.srcH}, ${p.w}, ${p.h}, kPcArtOps${i}, ${p.ops.length}, kPcArtSrc${i}, ${(p.sources ?? []).length}, ${p.glyph.x}, ${p.glyph.y}, ${p.glyph.w}, ${p.glyph.h}, kPcArtGlyph${i}},`));
+  pics.forEach((p, i) => L.push(`    {${p.disc}, "${esc(p.note)}", 0x${p.id.toString(16).toUpperCase()}, 0x${p.atlas.toString(16).toUpperCase()}, ${p.shrink ? 1 : 0}, ${p.srcW}, ${p.srcH}, ${p.w}, ${p.h}, kPcArtOps${i}, ${p.ops.length}, kPcArtSrc${i}, ${(p.sources ?? []).length}, ${p.glyph.x}, ${p.glyph.y}, ${p.glyph.w}, ${p.glyph.h}, kPcArtGlyph${i}},`));
   L.push('};', '');
   fs.writeFileSync(out, L.join('\n'));
   console.log(`wrote ${out} (${pics.length} pictures)`);
@@ -100,20 +113,20 @@ http.createServer((req, res) => {
   try {
     const m = /^\/frame\/(\d+)\.png$/.exec(url);
     if (m) {
-      const s = SPECS[+m[1]], p = picture(s.arc, s.id);
+      const s = SPECS[+m[1]], p = picture(s, s.id);
       res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store', 'X-Atlas': String(p.atlasId) });
       res.end(png(p.w, p.h, p.rgba));
       return;
     }
     const ms = /^\/src\/(\d+)\/(\d+)\.png$/.exec(url);
     if (ms) {
-      const s = SPECS[+ms[1]], p = picture(s.arc, s.sources[+ms[2]]);
+      const s = SPECS[+ms[1]], p = picture(s, s.sources[+ms[2]]);
       res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' });
       res.end(png(p.w, p.h, p.rgba));
       return;
     }
     if (url === '/atlas.json') {
-      const atl = SPECS.map(s => picture(s.arc, s.id).atlasId);
+      const atl = SPECS.map((s, n) => ({ atlas: picture(s, s.id).atlasId, same: n >= US_COUNT && sameAsUs(n) }));
       res.writeHead(200, { 'Content-Type': types['.json'], 'Cache-Control': 'no-store' }); res.end(JSON.stringify(atl)); return;
     }
     const file = url === '/' ? path.join(here, 'generate.html') : path.join(here, path.basename(url));
@@ -121,4 +134,4 @@ http.createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': types[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
     fs.createReadStream(file).pipe(res);
   } catch (e) { console.error(String(e)); res.writeHead(500); res.end(String(e)); }
-}).listen(port, () => console.log(`OPUA pc art generator on http://localhost:${port}/ (disc files: ${files})`));
+}).listen(port, () => console.log(`OPUA pc art generator on http://localhost:${port}/ (disc files: ${discFiles.us}, ${discFiles.jp})`));

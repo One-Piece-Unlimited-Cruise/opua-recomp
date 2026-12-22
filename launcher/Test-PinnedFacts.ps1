@@ -52,8 +52,10 @@ $releases = @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'projects') -Direc
     ForEach-Object { Join-Path $_.FullName 'recomp.yml' } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
     ForEach-Object { $pins = Get-OpuaProjectPins $_; $pins.Project = $_; [pscustomobject]$pins })
 if ($releases.Count -eq 0) { throw 'No projects/*/recomp.yml was found; update Test-PinnedFacts.ps1.' }
-foreach ($key in @('GameId', 'DolSha256')) {
-    foreach ($duplicate in @($releases | Group-Object $key | Where-Object Count -gt 1)) {
+# A release is a game id and disc revision (recomp.yml project.disc_revision, 0 when absent); each pins its own main.dol.
+foreach ($key in @('GameId and DiscRevision', 'DolSha256')) {
+    $grouping = if ($key -eq 'DolSha256') { { $_.DolSha256 } } else { { "$($_.GameId) revision $($_.DiscRevision)" } }
+    foreach ($duplicate in @($releases | Group-Object $grouping | Where-Object Count -gt 1)) {
         Add-Failure "Several projects pin the same $($key) $($duplicate.Name)."
     }
 }
@@ -61,8 +63,19 @@ foreach ($key in @('GameId', 'DolSha256')) {
 # --- The game the setup hosts accept: the C# product constants name it for disc validation and
 # --- messages, while the project file owns it.
 $productNames = Read-SourceFile (Join-Path $common 'ProductNames.cs') 'ProductNames.cs'
-$hostGameId = Get-CapturedValue $productNames 'GameId\s*=\s*"([^"]+)"' 'ProductNames.GameId'
-Compare-Set ([string[]]@($releases.GameId)) ([string[]]@($hostGameId)) 'projects/*/recomp.yml' 'ProductNames.GameId'
+$hostGameIdList = Get-CapturedValue $productNames 'SupportedGameIds\s*=\s*\[([^\]]*)\]' 'ProductNames.SupportedGameIds'
+$hostGameIds = [string[]]@([regex]::Matches($hostGameIdList, '"([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
+Compare-Set ([string[]]@($releases.GameId | Sort-Object -Unique)) $hostGameIds 'projects/*/recomp.yml' 'ProductNames.SupportedGameIds'
+
+# --- The runtime's per-release facts (guest_abi/guest_region.h kReleases): one Facts per game id and disc revision,
+# --- the key GuestRegion::CurrentFacts looks the translated release up by; a missing one aborts the game at start.
+$guestRegion = Read-SourceFile (Join-Path $repoRoot 'runtime\include\guest_abi\guest_region.h') 'guest_region.h'
+$runtimeReleases = [string[]]@([regex]::Matches($guestRegion,
+        'inline constexpr Facts \w+\s*=\s*\{\s*"([^"]+)",\s*(\d+)u,') |
+    ForEach-Object { "$($_.Groups[1].Value) revision $($_.Groups[2].Value)" })
+if ($runtimeReleases.Count -eq 0) { throw 'guest_region.h Facts could not be located; update Test-PinnedFacts.ps1.' }
+Compare-Set ([string[]]@($releases | ForEach-Object { "$($_.GameId) revision $($_.DiscRevision)" })) $runtimeReleases `
+    'projects/*/recomp.yml' 'guest_region.h Facts'
 
 # --- The translation entry point: the translator is told it by LocalBuild.ps1 (which reads
 # --- recomp.yml), while the runtime enters the translated image at its own constant.
@@ -130,5 +143,6 @@ if ($failures.Count -gt 0) {
     throw "Pinned facts disagree between their copies:`n  $($failures -join "`n  ")"
 }
 Write-Host ("Pinned-fact audit passed: games {0}, entry {1}; game id, dependency, runtime-asset, " -f
-    ($releases.GameId -join ', '), $runtimeEntry) -NoNewline
+    (($releases | ForEach-Object { if ($_.DiscRevision -eq '0') { $_.GameId } else { "$($_.GameId) revision $($_.DiscRevision)" } }) -join ', '),
+    $runtimeEntry) -NoNewline
 Write-Host 'build-step, and build-script parameter contracts all agree.'

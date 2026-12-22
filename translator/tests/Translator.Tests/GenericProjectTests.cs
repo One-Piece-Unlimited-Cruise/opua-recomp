@@ -116,6 +116,18 @@ public sealed class GenericProjectTests
 
             var project = TranslationProjectConfig.Load(projectPath);
             Assert.Equal(entry, Assert.Single(project.Translation.EntryPoints));
+            Assert.Equal(0, project.Identity.DiscRevision);
+
+            // project.disc_revision tells apart releases that share a game id (ROUJAF revision 0 and 1).
+            var revisionProject = Path.Combine(temp, "revision.yml");
+            File.WriteAllText(revisionProject, File.ReadAllText(projectPath).Replace(
+                "  display_name: Synthetic DOL", "  display_name: Synthetic DOL\n  game_id: TEST01\n  disc_revision: 1"));
+            var revised = TranslationProjectConfig.Load(revisionProject);
+            Assert.Equal("TEST01", revised.Identity.GameId);
+            Assert.Equal(1, revised.Identity.DiscRevision);
+            File.WriteAllText(revisionProject, File.ReadAllText(projectPath).Replace(
+                "  display_name: Synthetic DOL", "  display_name: Synthetic DOL\n  disc_revision: 256"));
+            Assert.Throws<InvalidDataException>(() => TranslationProjectConfig.Load(revisionProject));
 
             var dol = DolFile.Load(project.Inputs.Dol.Path);
             var image = new ProgramImageBuilder().Build(dol, ramBase: project.Memory.Base, ramSize: project.Memory.Size);

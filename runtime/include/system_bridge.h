@@ -67,7 +67,7 @@ void ShowRuntimeFatalPopup(std::string_view category, std::string_view details) 
 // Mario Kart Wii's translated entry point. The products always boot here, so
 // this is applied as the default while parsing the command line; there is no
 // flag to override it.
-inline constexpr uint32_t kDefaultEntryAddress = 0x8000403Cu /* OPUA __start */;
+inline constexpr uint32_t kDefaultEntryAddress = 0x8000403Cu /* OPUA __start: the DOL entry of every release (RIPEAF, RIPJAF) */;
 
 class SystemBridge {
 public:

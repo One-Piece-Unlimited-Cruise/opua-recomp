@@ -5,7 +5,7 @@
 // C = dodge (Shift: "in menus Shift is C"), Z = lockOn (MMB), − = minus (X), + = menu (Tab); in the field A = attack
 // (LMB), B = jump (Space), C = dodge (Shift), Z = lockOn (MMB), 1 = look (V), − = charSelect (C), + = pause (Esc), a
 // Remote shake = shake (RMB); check bubbles and other "press A here" prompts = interact (E). Vault: entities/button-art.
-export const SPECS = [
+const US_SPECS = [
   // Window A prompt (blinking pair; the second frame is the same button 3 px lower: a press).
   { arc: 'window/common/common_en.aar', id: 0xa00080, kind: 'icon', keys: ['interact'], menu: true, note: 'window A prompt' },
   { arc: 'window/common/common_en.aar', id: 0xa00081, kind: 'icon', keys: ['interact'], menu: true, pressed: true, note: 'window A prompt (pressed)' },
@@ -97,3 +97,22 @@ export const SPECS = [
   { arc: 'menu/fight_mode/chrsel_en.aar', id: 0x42a20164, kind: 'strip', keys: ['lockOn'], note: 'Z Style' },
   { arc: 'menu/fight_mode/chrsel_en.aar', id: 0x42a20165, kind: 'strip', keys: ['menu'], note: '+ Choose Team' },
 ];
+
+// The NTSC-J disc RIPJAF: the same picture ids, in packs without the "_en" (window/status_en.aar is
+// window/status/status.aar there). The recipes find the button in the picture, so they work on the Japanese pictures
+// too; only the PlayGuide captions are other words (the letters of pcart_opua.js CAPTION_LINES_JP).
+const jpArc = arc => (/^window\/[a-z]+_en\.aar$/.test(arc) ? arc.replace(/([a-z]+)_en\.aar$/, '$1/$1.aar') : arc.replace('_en.aar', '.aar'));
+const JP_ROWS = {
+  0xa00040: [{ keys: ['shake'], arrow: 'click', caption: 'ふる' }],
+  0xa00041: [{ keys: ['fishCast'], caption: '押さえる' }],
+  0xa00042: [{ keys: ['fishCast'], arrow: 'up', caption: 'ボタンを放す' }],
+  0xa00043: [{ keys: ['fishHook'], arrow: 'click', caption: 'ふり上げる' }],
+  0xa00044: [{ keys: ['fishCast'], caption: 'まきとり' }, { keys: ['fishLeanLeft', 'fishLeanRight'], arrow: 'leftright', caption: 'サオそうさ' },
+    { keys: ['fishRaise'], arrow: 'up', caption: 'ふり上げる' }],
+};
+// disc: 'us' | 'jp'. The generator drops a JP entry whose disc picture is the US one (serve.mjs /atlas.json "same").
+export const SPECS = [
+  ...US_SPECS.map(s => ({ ...s, disc: 'us' })),
+  ...US_SPECS.map(s => ({ ...s, disc: 'jp', arc: jpArc(s.arc), ...(JP_ROWS[s.id] ? { rows: JP_ROWS[s.id] } : {}) })),
+];
+export const US_COUNT = US_SPECS.length;

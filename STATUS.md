@@ -3,6 +3,34 @@
 The hand-off between sessions. Read this first; update it last. One iteration of the loop is described in
 [LOOP.md](LOOP.md). Measured numbers live in the metrics block below (rewritten by `node programs/Recomp/tools/status.mjs`).
 
+**Japanese release, own disc reader (2026-12-22).** Ported from the Unlimited
+Cruise recompilations' 1.2.0:
+- `projects/opua-jp/` translates NTSC-J `RIPJAF` (older SDK, IOS17). The runtime names guest addresses by their RIPEAF
+  address; `tools/release-port.mjs --release opua-jp` writes `address_map.tsv` (18,402 rows, 10,971 of 11,602 functions
+  paired), hand-checked rows are in `address_overrides.tsv`, the per-release facts in
+  `runtime/include/guest_abi/guest_region.h`. There is no Ghidra analysis of that DOL: `tools/find-functions.mjs` derives
+  `ghidra_functions.txt` from the code (`--project opua --canonical opua --check`: 16 of 11,602 starts missing, 46 extra).
+- PC additions on RIPJAF: in-game text goes through `hle/opua/game_text.h` (Shift-JIS), the pause menu's shorter struct
+  is `kMenuShift` in `dev_menu.cpp`, `pc_art.inc` has 44 Japanese entries. Differences: vault `entities/japanese-release`.
+- The setup reads ISO / WBFS / CISO / GCZ / RVZ / WIA / NKit itself (`launcher/OpuaRecomp.Setup.Common/Disc`); nodtool is gone.
+- Present pacing: a presenting thread that went a whole paced frame without sleeping sleeps once
+  (`VI_HLE_NoteThreadSleep`; `OPUA_HLE_PACED_SLEEP=0` turns it off).
+- Seen on RIPJAF (`build/logs/jp_evidence/`): new game to the field, camp save and Continue, Cheats / Items (count window)
+  / Debug > AI pages, the AI view overlay, PC button art, PC fishing (cast, reel in), mouse camera, a Vs. Mode fight against the CPU. Not seen: field enemies.
+- The setup from this tree (63.5 MiB) installed the RIPJAF NKit image in portable mode in 80 s; the installed game reaches
+  the opening movie (`build/logs/jp_evidence/install/`).
+- The first row's description flashed the disc id ("RIPJAF") while a Cheats / Debug page opened (seen on
+  RIPJAF, the code is the same on RIPEAF): the page's constructor asks for the texts before `g_page` is set (`g_pageBuilding` in `dev_menu.cpp`).
+- Never copy a mapped address into another file-scope constant: `kOpuaNandCurrentDirAddr` read 0 before its source was
+  set, relative NAND paths went wrong and RIPEAF froze after 26 s. It is a function now (`nand_internal.h`).
+
+Both releases share `generated/` and `build/native`, so build and run one at a time:
+
+```text
+powershell -File tools/build.ps1 -Stage translate -Project opua-jp   # then -Stage compile -Project opua-jp
+powershell -File tools/run.ps1 -Seconds 150 -Project opua-jp
+```
+
 **Release 1.1.0 (2026-12-17, tag `v1.1.0`).** With a pickaxe or a bug net in the hand, holding the right mouse
 button (or L) and dragging swings it: down is the overhead swing, sideways the side swings, a click the overhead swing,
 and the camera holds still while the button is held (ported from the Unlimited Cruise recompilations; OPUA_TEST_TOOL_ITEM
@@ -129,7 +157,7 @@ tap = C only and hold = no dash (SP 100 stays); after, tap = A + B -> action 13,
 <!-- metrics:begin (tools/status.mjs) -->
 ```json
 {
-  "measured": "2026-12-11T21:25:37.138Z",
+  "measured": "2026-12-22T12:53:16.946Z",
   "mapStarts": 15270,
   "mapNamed": 1755,
   "mapSdkNamed": 1197,
@@ -139,7 +167,7 @@ tap = C only and hold = no dash (SP 100 stays); after, tap = A + B -> action 13,
   "translatedFunctions": 15404,
   "translateOk": true,
   "compileErrors": 0,
-  "compileLastLine": "[165/166] Linking CXX executable opua-recomp.exe",
+  "compileLastLine": "[96/97] Linking CXX executable opua-recomp.exe",
   "executables": [
     "opua-recomp.exe"
   ],
@@ -173,7 +201,7 @@ notes above and the known facts below.
 | M4 | Disc reads from `data/extract/DATA`, AAR packs load | done | 2026-12-13 | `[opua] milestone disc-read`; `before_load_root.aar`, `sound/opa_bgm.brsar` and the rest (122 `dvd read` lines in the 2026-12-13 run) | none | `build/logs/run.log`, vault `entities/disc-layout` |
 | M5 | Strap and logo screens look like Dolphin's | done | 2026-12-13 | the title screen matches Dolphin (`data/harness-out/ref_title.png` vs a recomp run, 2026-12-08); strap and logo screens accepted by the user without a Dolphin side-by-side (2026-12-13) | none | `programs/DolphinHarness`, `data/harness-out/` |
 | M6 | Input: virtual Wii Remote + Nunchuk (KPAD) from keyboard/gamepad | done | 2026-12-11 | keyboard + mouse with the Play app's control scheme, gamepad, `OPUA_INPUT_SCRIPT`; scripted left click = A passes strap, save prompt and title; mouse camera; Shift dodge / dash, also while locked on (2026-12-10); right click = back in the camp menus (2026-12-11) | Q / R skill macros not checked; no IR pointer | `runtime/src/hle/opua/wiimote_opua.cpp`; `build/logs/lockon_evidence/`, `build/logs/rmb_evidence/` |
-| M7 | Title menu, NAND save create/load | done | 2026-12-13 | empty NAND: the save step creates banner.bin, system.bin, user00-02.bin, read back on the next boot (2026-12-08); title → Continue loads the record into the camp (2026-12-10); runs on that save leave the files unchanged (MD5, 2026-12-13) | a save written in game (camp) not checked | `build/logs/lockon_evidence/continue/`, `build/logs/levelup_evidence/` |
+| M7 | Title menu, NAND save create/load | done | 2026-12-13 | empty NAND: the save step creates banner.bin, system.bin, user00-02.bin, read back on the next boot (2026-12-08); title → Continue loads the record into the camp (2026-12-10); runs on that save leave the files unchanged (MD5, 2026-12-13) | (a camp save and Continue seen on RIPJAF 2026-12-22) a save written in game (camp) not checked | `build/logs/lockon_evidence/continue/`, `build/logs/levelup_evidence/` |
 | M8 | Audio: AX/AXFX mixing, nw4r snd, BGM streams | done | 2026-12-08 | AX / DSP HLE mixes; title call and BGM match Dolphin (envelope corr 0.86, -18.3 vs -18.4 dB); intro cutscene audio continuous, no dropouts; AXQuit no longer hangs | sounds the game sends only to the Wii Remote speaker are not played | `runtime/src/hle/audio/`, `runtime/src/hle/opua/sound_opua.cpp`, `OPUA_AUDIO_DUMP` vs a Dolphin `soundcheck` capture |
 | M9 | Adventure field loads, player moves, camera follows | done | 2026-12-13 | a new game reaches player control on the island (Plains to Adventure); Continue reaches the camp; follow camera; the mouse turns it; accepted by the user without a Dolphin harness comparison (2026-12-13) | none | `runtime/src/hle/opua/wiimote_opua.cpp`; `build/logs/lockon_evidence/walk/`, `build/logs/aiview_evidence/walk1/` |
 | M10 | Battles, events, menus; full playthrough parity with Dolphin | done | 2026-12-13 | battles: Vs. Mode against a CPU (2026-12-11); events: the opening cutscenes; menus: pause with Cheats / Debug (a Cheats switch toggled from it 2026-12-13), Items, the camp menu and Development; accepted by the user without a full playthrough or Dolphin sweep (2026-12-13) | none | `runtime/src/hle/opua/dev_menu.cpp`, `dev_pages.cpp`, `ai_view.cpp`; `build/logs/aiview_evidence/vs4/`, `vs5/`, `build/logs/cheats_evidence/`, `build/logs/levelup_evidence/` |

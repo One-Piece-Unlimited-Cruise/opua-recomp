@@ -61,6 +61,7 @@
 #include "fishing_motion.h"
 #include "fishing_pc.h"
 #include "dev_pages.h"
+#include "game_text.h"
 #include "guest_call.h"
 #include "abi_bridge.h"
 #include "guest_function_imports.h"
@@ -259,10 +260,10 @@ void InitKeyboard() {
 // ^[inferred: a running mode 0 / 1 update means the player has the field; menus that stop the camera task count as
 // "ui". Whether the update keeps running under the pause menu and talk windows is not traced.]
 // ---------------------------------------------------------------------------------------------------------------
-constexpr uint32_t kBattleCameraPtr = 0x80449FA8;   /*uc2:80697950 (BattleCamera, +0x14 GWCameraManager)*/
-constexpr uint32_t kCameraParamPtr = 0x80449FB4;    // r13-0x6A8C: the chara/camera.ini parameter block
-constexpr uint32_t kSoloUpdate = 0x8000A83C;        /*uc2:804CAE14 GWCameraSolo::UpdateRotation*/
-constexpr uint32_t kSubjectUpdate = 0x8000BEDC;     /*uc2:804CC718 GWCameraSubject::Update*/
+const uint32_t kBattleCameraPtr = MKW_GADDR(80449FA8);   /*uc2:80697950 (BattleCamera, +0x14 GWCameraManager)*/
+const uint32_t kCameraParamPtr = MKW_GADDR(80449FB4);    // r13-0x6A8C: the chara/camera.ini parameter block
+const uint32_t kSoloUpdate = MKW_GADDR(8000A83C);        /*uc2:804CAE14 GWCameraSolo::UpdateRotation*/
+const uint32_t kSubjectUpdate = MKW_GADDR(8000BEDC);     /*uc2:804CC718 GWCameraSubject::Update*/
 std::atomic<uint64_t> g_fieldCamFrame{0};          // kb.frame + 1 of the last mode 0 / 1 / 7 / 8 update (0 = never)
 std::atomic<uint64_t> g_backClickFrame{0};         // kb.frame of the sample that saw a right-click press in a menu
 
@@ -854,7 +855,7 @@ REGISTER_NATIVE_WRAPPER_AS(0x8000BEDC, OpuaMouseCam_SubjectUpdate, "OpuaMouseCam
 // publishes while a pickaxe / net is in the hand, so a scripted swing shows whether the game took it.
 extern "C" void OpuaTool_WiiMotionUpdate(CpuContext* ctx) {
     const uint32_t wm = ctx->gpr[3];
-    GuestFunctions::NextTranslation(0x8004B754)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(8004B754))(ctx);
     if (!g.trace || !tool.lastHeld) return;
     try {
         const uint32_t gesture = GuestPtr(wm) ? Memory::Read8(wm + 0x1320) : 0;
@@ -879,7 +880,7 @@ bool LockOnCountsAsField() {
 }
 extern "C" void OpuaInput_LockOnCameraUpdate(CpuContext* ctx) {
     if (LockOnCountsAsField()) g_fieldCamFrame.store(kb.frame + 1, std::memory_order_relaxed);
-    GuestFunctions::NextTranslation(0x8000DB50)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(8000DB50))(ctx);
 }
 REGISTER_NATIVE_WRAPPER_AS(0x8000DB50, OpuaInput_LockOnCameraUpdate, "OpuaInput_LockOnCameraUpdate");
 
@@ -910,20 +911,21 @@ static bool RightClickBackOn() {
 extern "C" void OpuaInput_CampMenuPad(CpuContext* ctx) {
     const uint32_t menu = ctx->gpr[3];
     const CpuContext caller = *ctx;
-    GuestFunctions::NextTranslation(0x800F9C8C)(ctx);
+    GuestFunctions::NextTranslation(MKW_GADDR(800F9C8C))(ctx);
     const uint64_t click = g_backClickFrame.load(std::memory_order_relaxed);
     if (!RightClickBackOn() || click == 0 || click != kb.frame || !GuestPtr(menu)) return;
     g_backClickFrame.store(0, std::memory_order_relaxed);
     try {
+        static const uint32_t kMenuBusy = OpuaText::Japanese() ? 0x22 : 0x23;  // RIPJAF 800f4b44 / RIPEAF 800f9c8c
         const uint32_t back = Memory::Read32(menu + 0x1A4);    // row 10's widget handle
         const uint32_t group = Memory::Read32(menu + 0x18);    // the rows' widget group handle
-        if (Memory::Read8(menu + 0x23) != 0 || !GuestPtr(back) || !GuestPtr(group)) return;
+        if (Memory::Read8(menu + kMenuBusy) != 0 || !GuestPtr(back) || !GuestPtr(group)) return;
         const uint32_t groupObj = Memory::Read32(group), backObj = Memory::Read32(back);
         // The row callbacks' own guard (800fbab4 / 800fc82c's callers): neither the group nor the row is locked.
         if (!GuestPtr(groupObj) || !GuestPtr(backObj) || Memory::Read8(groupObj + 0xB4) != 0 ||
             Memory::Read8(backObj + 0xB4) != 0)
             return;
-        OpuaGuest::Call(caller, 0x800FC82C, {back});
+        OpuaGuest::Call(caller, MKW_GADDR(800FC82C), {back});
         if (g.trace) RT_LOG(RT_TAG_HLE) << "[opua] right click: camp menu Back" << std::endl;
     } catch (...) {}
 }
@@ -960,7 +962,7 @@ void TestLockOn() {
     const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - g.start).count();
     try {
         const uint32_t cam = Memory::Read32(kBattleCameraPtr);
-        const uint32_t cm = Memory::Read32(0x80449FD8);
+        const uint32_t cm = Memory::Read32(MKW_GADDR(80449FD8));
         const uint32_t leader = GuestPtr(cm) ? Memory::Read32(cm + 0x8C) : 0;
         if (!GuestPtr(cam) || !GuestPtr(leader)) return;
         auto setMode = [&](uint32_t mode, uint32_t fn) {
@@ -971,7 +973,7 @@ void TestLockOn() {
         };
         if (t >= from && t < to) {
             const uint32_t mode = Memory::Read32(cam + 0x44);
-            if (mode != 7 && mode != 8) setMode(7, 0x8000DB50);
+            if (mode != 7 && mode != 8) setMode(7, MKW_GADDR(8000DB50));
             Memory::Write32(cam + 0x34, leader);
             Memory::Write32(leader + 0x50, Memory::Read32(leader + 0x50) | 0x40000u);
             Memory::Write32(leader + 0x774, leader);
@@ -988,7 +990,7 @@ void TestLockOn() {
                 lastAction = action;
             }
         } else if (active) {
-            setMode(0, 0x8000A83C);
+            setMode(0, MKW_GADDR(8000A83C));
             Memory::Write32(cam + 0x34, 0);
             Memory::Write32(leader + 0x50, Memory::Read32(leader + 0x50) & ~0x40000u);
             Memory::Write32(leader + 0x774, 0);

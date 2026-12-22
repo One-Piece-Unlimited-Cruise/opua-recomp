@@ -18,6 +18,7 @@
 #include <type_traits>
 
 #include "guest_abi/dispatch.h"
+#include "guest_abi/guest_region.h"
 
 void InitializePersistentCpuContext();
 
@@ -45,6 +46,7 @@ public:
                   void (*rawCpuInvoker)(CpuContext*) = nullptr,
                   bool mustRemainDynamicallyDispatchable = true)
     {
+        if (address == 0) return;  // GuestRegion::NativeAddress: no counterpart in this release, or gated off
         TranslatedFunctionInfo info;
         info.address = address;
         info.name = name ? name : "";
@@ -140,6 +142,7 @@ public:
                   void (*rawCpuInvoker)(CpuContext*) = nullptr,
                   bool mustRemainDynamicallyDispatchable = true)
     {
+        if (address == 0) return;  // GuestRegion::NativeAddress: no counterpart in this release, or gated off
         TranslatedFunctionInfo info;
         info.address = address;
         info.name = name ? name : "";
@@ -162,17 +165,24 @@ public:
 #define MKW_DETAIL_CAT(a, b) a##b
 #define MKW_DETAIL_MAKE_UNIQUE(a, b) MKW_DETAIL_CAT(a, b)
 
-// Hand-written registration macros, given the PAL address. Generated code never registers
+// Hand-written registration macros, given the canonical NTSC-U address. GuestRegion::NativeAddress maps it to the running
+// release and yields 0 (no registration; the release's base translation runs) when the release has no counterpart or
+// when OPUA_NATIVE_GATE, evaluated where the macro is used, is false. A file whose natives only suit some releases
+// redefines OPUA_NATIVE_GATE before its registrations and restores it to `true` at its end (unity builds).
+#ifndef OPUA_NATIVE_GATE
+#define OPUA_NATIVE_GATE true
+#endif
+// Generated code never registers
 // per function; every translated function reaches the registry via the bulk
 // BulkTranslatedFunctionRecord tables in the translator's *_registration TUs.
 #define REGISTER_TRANSLATED_FUNCTION(address, fn) \
     static AbiTrampoline<decltype(fn)> MKW_DETAIL_MAKE_UNIQUE(_abi_trampoline_, __COUNTER__)(address, #fn, fn, FunctionKind::BaseTranslated, false, kPpcAllNonvolatileFprMask, 0, 0, nullptr, KnownTranslatedCpuCall<address>::kMustRemainDynamicallyDispatchable)
 
 #define REGISTER_NATIVE_FUNCTION(address, fn) \
-    static AbiTrampoline<decltype(fn)> MKW_DETAIL_MAKE_UNIQUE(_abi_native_trampoline_, __COUNTER__)(address, #fn, fn, FunctionKind::Native, false, kPpcAllNonvolatileFprMask, 0, 0, &AbiRawCpuThunk<&fn>::Invoke)
+    static AbiTrampoline<decltype(fn)> MKW_DETAIL_MAKE_UNIQUE(_abi_native_trampoline_, __COUNTER__)(::GuestRegion::NativeAddress(address, OPUA_NATIVE_GATE), #fn, fn, FunctionKind::Native, false, kPpcAllNonvolatileFprMask, 0, 0, &AbiRawCpuThunk<&fn>::Invoke)
 
 #define REGISTER_NATIVE_FUNCTION_AS(address, fn, pretty_name) \
-    static AbiTrampoline<decltype(fn)> MKW_DETAIL_MAKE_UNIQUE(_abi_native_trampoline_named_, __COUNTER__)(address, pretty_name, fn, FunctionKind::Native, false, kPpcAllNonvolatileFprMask, 0, 0, &AbiRawCpuThunk<&fn>::Invoke)
+    static AbiTrampoline<decltype(fn)> MKW_DETAIL_MAKE_UNIQUE(_abi_native_trampoline_named_, __COUNTER__)(::GuestRegion::NativeAddress(address, OPUA_NATIVE_GATE), pretty_name, fn, FunctionKind::Native, false, kPpcAllNonvolatileFprMask, 0, 0, &AbiRawCpuThunk<&fn>::Invoke)
 
 // A native that calls through with MKW_GUEST_NEXT, so a mod overlay at its address still runs.
 #define REGISTER_NATIVE_WRAPPER_AS(address, fn, pretty_name) REGISTER_NATIVE_FUNCTION_AS(address, fn, pretty_name)

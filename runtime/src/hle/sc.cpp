@@ -53,7 +53,7 @@ extern "C" void SCCheckStatus_Wrapper(CpuContext* ctx)
     constexpr int kMaxPumps = 64;
     for (int pump = 0; pump < kMaxPumps; ++pump) {
         NandProcessPendingCallbacks(ctx, 64);
-        GuestFunctions::NextTranslation(0x8030A78C /*mkw:801B0220*/)(ctx);
+        GuestFunctions::NextTranslation(MKW_GADDR(8030A78C) /*mkw:801B0220*/)(ctx);
         if (ctx->gpr[3] != kBusy) {
             return;
         }

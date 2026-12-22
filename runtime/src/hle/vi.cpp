@@ -1,4 +1,5 @@
 #include "hle_stubs.h"
+#include "hle/opua/opua_hle_switch.h"
 #include "memory.h"
 #include "abi_bridge.h"
 #include "guest_interrupt_context.h"
@@ -36,6 +37,7 @@ extern "C" void OSWakeupThread_HLE_801aaaa4(CpuContext* ctx);
 
 // Forward declaration for OSSleepThread - used by VIWaitForRetrace HLE
 extern "C" void OSSleepThread_HLE_801aa9b8(CpuContext* cpu);
+extern "C" void OS__SleepTicks_HLE_801aaca8(CpuContext* ctx);
 extern "C" int g_gxFrameCount;
 extern "C" int32_t OS__DisableInterrupts_801a65ac();
 extern "C" int32_t OS__RestoreInterrupts_801a65d4(int32_t level);
@@ -146,6 +148,7 @@ const uint32_t kViPreRetraceCallback    = MKW_GADDR(8044A6C8 /*mkw:80386BB8*/);
 const uint32_t kViPostRetraceCallback   = MKW_GADDR(8044A6C4 /*mkw:80386BB4*/);
 const uint32_t kViNextFrameBufferAddr   = MKW_GADDR(8044A6B0 /*mkw:80386BA0*/);
 const uint32_t kViNextFrameBufferHwAddr = MKW_GADDR(803CA5A0 /*mkw:80350890*/);
+constexpr uint32_t kOSCurrentThreadAddr = 0x800000E4u;  // OSGetCurrentThread
 const uint32_t kViRetraceQueueAddr      = MKW_GADDR(8044A6D0 /*mkw:80386BC0*/); // Thread queue for VIWaitForRetrace
 
 std::chrono::microseconds IntervalForFormat(uint32_t tvFormat) {
@@ -474,6 +477,15 @@ namespace {
 // already elapse while this frame was being produced?". Producer-thread only.
 uint32_t s_lastPacedRetraceCount = ~0u;
 
+// On hardware a frame loop that finishes early sleeps in VIWaitForRetrace, and that sleep is when its other threads
+// run. Here PaceToRetraceBoundary spends that time inside the present, so the loop finds the retrace already due and
+// skips VIWaitForRetrace: a loop with no other sleep starves every ready thread of its own or a lower priority (OPUA
+// Unlimited Cruise 1 ROUJAF, whose file loader threads have the main thread's priority 16). When the presenting thread has gone a whole
+// paced frame without sleeping, its next VIGetRetraceCount gives the others their turn. Guest thread only.
+uint32_t s_pacedThread = 0;         // thread that presented the last paced frame
+bool s_pacedThreadSlept = false;    // it slept since then
+uint32_t s_frameSleepOwedBy = 0;    // thread that must give way at its next VIGetRetraceCount (0: none)
+
 // Last presentation anchor handed to Aurora, in nanoseconds on the VI retrace
 // grid. Guarantees consecutive sealed frames never share an anchor (see the
 // comment at the stamping site). Producer-thread only, like the memo above.
@@ -576,6 +588,11 @@ void VI_HLE_PresentFrame(bool presentedXfb, bool paceToRetrace) {
         PaceToRetraceBoundary(paceDeadline);
         std::lock_guard<std::mutex> lock(g_viMutex);
         s_lastPacedRetraceCount = g_vi.retraceCount;
+        const uint32_t thread = Memory::Read32(kOSCurrentThreadAddr);
+        static const bool pacedSleep = OpuaHleEnabled("OPUA_HLE_PACED_SLEEP");
+        s_frameSleepOwedBy = (pacedSleep && thread == s_pacedThread && !s_pacedThreadSlept) ? thread : 0;
+        s_pacedThread = thread;
+        s_pacedThreadSlept = false;
     }
     settings_overlay::AdvancePresentedFrame();
     PerfStats::OnFramePresented();
@@ -834,8 +851,25 @@ extern "C" void VISetBlack_HLE_801bab2c(CpuContext* ctx)
 }
 PPC_NATIVE_OVERRIDE_VOID(80199170 /*mkw:801BAB2C*/, VISetBlack_HLE_801bab2c, (CpuContext* ctx), (ctx));
 
+// Called by the sleeping primitives with the thread that is about to park.
+void VI_HLE_NoteThreadSleep(uint32_t thread)
+{
+    if (thread == s_pacedThread) {
+        s_pacedThreadSlept = true;
+        s_frameSleepOwedBy = 0;
+    }
+}
+
 extern "C" void VIGetRetraceCount_HLE_801baba4(CpuContext* ctx)
 {
+    if (s_frameSleepOwedBy != 0 && ctx && OS_HLE_InterruptsEnabled() &&
+        Fiber::GuestFiberManager::IsInitialized() &&
+        Memory::Read32(kOSCurrentThreadAddr) == s_frameSleepOwedBy) {
+        s_frameSleepOwedBy = 0;
+        ctx->gpr[3] = 0;
+        ctx->gpr[4] = 1;
+        OS__SleepTicks_HLE_801aaca8(ctx);
+    }
     uint32_t count = 0;
     {
         std::lock_guard<std::mutex> lock(g_viMutex);

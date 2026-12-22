@@ -1,0 +1,2 @@
+# OPUA-native registrations at non-function-start addresses for RIPJAF: projects/opua/native_entries.tsv ported through address_map.tsv by tools/release-port.mjs.
+80003ff0	slot	RIPEAF 80003FF0 (OpuaDev_ItemsClosed (runtime/src/hle/opua/dev_menu.cpp): the Cheats > Items page close callback the game calls through W)

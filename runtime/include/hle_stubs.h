@@ -10,6 +10,7 @@
 // VI Utils
 void VI_HLE_ForceRetrace(CpuContext* ctx);
 void VI_HLE_PollRetrace(CpuContext* ctx);
+void VI_HLE_NoteThreadSleep(uint32_t thread);
 void VI_HLE_ProcessRetracesDeferred(int maxToProcess);
 void VI_HLE_WaitForNextRetracePoll();
 // Single owner of the Aurora frame presentation sequence (seal, optional pace
@@ -38,7 +39,7 @@ extern "C" void OS_HLE_EndDeferredGuestCallbacks();
 // renaming requires updating Translator.Cli/Program.cs, RuntimeNativeGuestEffectAnalyzer.cs,
 // TranslatedBuildShardEmitter.cs and RuntimeNativeFunctionAbiProvider.cs together.
 
-// addr_hex is the PAL address (see guest_abi/guest_region.h). The translator reads arg_list as
+// addr_hex is the canonical (NTSC-U) address (see guest_abi/guest_region.h). The translator reads arg_list as
 // the guest ABI, so the unused wrapper keeps it checked against the implementation.
 #define PPC_NATIVE_OVERRIDE(addr_hex, name, ret_type, arg_list, call_list) \
     [[maybe_unused]] static ret_type native_signature_##addr_hex arg_list { return name call_list; } \

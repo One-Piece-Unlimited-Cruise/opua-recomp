@@ -27,15 +27,13 @@ internal static class PayloadPacker
 
     /// <summary>
     /// The part a payload entry belongs to. The head carries what the setup reads before it commits to an
-    /// installation (manifest, licenses, nodtool and the runtime DLLs it loads); it holds no links, so reading it
-    /// never needs another part.
+    /// installation (manifest, licenses; the disc is read by the setup itself, Common/Disc); it holds no links, so
+    /// reading it never needs another part.
     /// </summary>
     internal static string PartOf(string name)
     {
         if (name.Equals(InstalledLayout.PayloadManifestFileName, StringComparison.Ordinal) ||
-            name.StartsWith("licenses/", StringComparison.Ordinal) ||
-            name.Equals(InstalledLayout.ToolkitEntryPrefix + "nodtool.exe", StringComparison.Ordinal) ||
-            name.StartsWith(InstalledLayout.ToolkitEntryPrefix + "Redist/", StringComparison.Ordinal))
+            name.StartsWith("licenses/", StringComparison.Ordinal))
             return HeadPart;
         if (name.StartsWith(InstalledLayout.ToolkitEntryPrefix, StringComparison.Ordinal)) return ToolkitPart;
         if (name.StartsWith(InstalledLayout.WorkspaceEntryPrefix, StringComparison.Ordinal)) return WorkspacePart;
@@ -47,8 +45,8 @@ internal static class PayloadPacker
 
     /// <summary>
     /// The parts that can hold <paramref name="normalizedName"/> (a file, or a directory ending in '/'), or null when
-    /// the name is outside the layout <see cref="PartOf"/> knows. Lets the reader skip the large parts: the disc tool
-    /// and the manifest come from the head alone.
+    /// the name is outside the layout <see cref="PartOf"/> knows. Lets the reader skip the large parts: the manifest
+    /// and the licenses come from the head alone.
     /// </summary>
     internal static IReadOnlySet<string>? PartsHolding(string normalizedName)
     {
@@ -58,9 +56,6 @@ internal static class PayloadPacker
             {
                 PartOf(normalizedName.EndsWith('/') ? normalizedName + "_" : normalizedName)
             };
-            // Toolkit/ itself spans the head (nodtool.exe, Redist/) and the toolkit part.
-            if (normalizedName.Equals(InstalledLayout.ToolkitEntryPrefix, StringComparison.Ordinal))
-                parts.Add(HeadPart);
             return parts;
         }
         catch (InvalidDataException)
@@ -311,7 +306,6 @@ internal static class PayloadPacker
             using (var payload = PayloadArchive.Open(setupPath))
             {
                 payload.ReadManifest();
-                payload.ExtractDiscTool(Path.Combine(scratch, "disc-tool"));
                 payload.ExtractDirectory(InstalledLayout.ToolkitDirectoryName, Path.Combine(scratch, "tree", InstalledLayout.ToolkitDirectoryName));
                 payload.ExtractDirectory(InstalledLayout.WorkspaceDirectoryName, Path.Combine(scratch, "tree", InstalledLayout.WorkspaceDirectoryName));
                 payload.ExtractDirectory("licenses", Path.Combine(scratch, "tree", "licenses"));
@@ -335,10 +329,6 @@ internal static class PayloadPacker
                     throw new InvalidDataException($"The packed payload changes {relative}.");
             }
 
-            var discTool = Path.Combine(scratch, "disc-tool");
-            if (!FilesEqual(Path.Combine(payloadRoot, InstalledLayout.ToolkitDirectoryName, "nodtool.exe"),
-                    Path.Combine(discTool, "nodtool.exe")))
-                throw new InvalidDataException("The packed payload's disc tool differs from the staged nodtool.exe.");
             return expected.Count;
         }
         finally

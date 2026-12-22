@@ -244,7 +244,7 @@ internal sealed class ProductRepairService
         state.SchemaVersion = 1;
         if (string.IsNullOrWhiteSpace(state.SetupVersion)) state.SetupVersion = ProductInfo.Version;
         if (string.IsNullOrWhiteSpace(state.ProductVersion)) state.ProductVersion = state.SetupVersion;
-        if (string.IsNullOrWhiteSpace(state.GameId)) state.GameId = ProductNames.GameId;
+        if (string.IsNullOrWhiteSpace(state.GameId)) state.GameId = ProductNames.LegacyGameId;
         if (!string.IsNullOrWhiteSpace(expectedDolSha256)) state.DolSha256 = expectedDolSha256;
         return state;
     }
