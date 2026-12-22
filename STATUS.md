@@ -3,7 +3,7 @@
 The hand-off between sessions. Read this first; update it last. One iteration of the loop is described in
 [LOOP.md](LOOP.md). Measured numbers live in the metrics block below (rewritten by `node programs/Recomp/tools/status.mjs`).
 
-**Japanese release, own disc reader (2026-12-22).** Ported from the Unlimited
+**Release 1.2.0 (2026-12-22, tag `v1.2.0`).** Japanese release and own disc reader. Ported from the Unlimited
 Cruise recompilations' 1.2.0:
 - `projects/opua-jp/` translates NTSC-J `RIPJAF` (older SDK, IOS17). The runtime names guest addresses by their RIPEAF
   address; `tools/release-port.mjs --release opua-jp` writes `address_map.tsv` (18,402 rows, 10,971 of 11,602 functions
