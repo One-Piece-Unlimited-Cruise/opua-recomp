@@ -26,6 +26,7 @@ extern "C" void GxNotifyGuestRamDmaWrite(uint32_t addr, uint32_t size);
 #include <filesystem>
 #include <iostream>
 #include <fstream>
+#include <deque>
 #include <mutex>
 #include <sstream>
 #include <utility>
@@ -203,6 +204,80 @@ static void InvokeDvdCallback(uint32_t callbackPtr, int32_t result, uint32_t fil
     cpu.gpr[3] = static_cast<uint32_t>(result);
     cpu.gpr[4] = fileInfoPtr;
     InvokeIndirectCpu(callbackPtr, &cpu);
+}
+
+// Asynchronous reads complete later, as the drive's interrupt does on hardware: the HLE copies the data at once but
+// leaves the command block BUSY and queues the completion. A game may store the read's state only after the read call
+// returns; a callback run inside the call then sees stale values (Lost in Shadow's pack loader did).
+// Completions are delivered by DVD_HLE_DrainCompletions: from DVDGetDriveStatus (the loaders' poll) and once per VI
+// retrace. A read issued from inside a callback is delivered on a later drain, as a chained read on hardware.
+struct PendingDvdCompletion {
+    uint32_t block;
+    int32_t result;
+    uint32_t callback;
+};
+static std::deque<PendingDvdCompletion> g_pendingDvd;
+static std::mutex g_pendingDvdMutex;
+
+static void QueueDvdCompletion(uint32_t block, int32_t result, uint32_t callback) {
+    try {
+        Memory::Write32(block + DVD_CB_OFFSET_STATE, result >= 0 ? DVD_STATE_BUSY : static_cast<uint32_t>(DVD_STATE_FATAL_ERROR));
+        if (result >= 0) Memory::Write32(block + DVD_CB_OFFSET_TRANSFERRED, 0);
+    } catch (const Memory::AccessViolation&) {
+    }
+    std::lock_guard<std::mutex> lock(g_pendingDvdMutex);
+    g_pendingDvd.push_back({block, result, callback});
+}
+
+static bool TakePendingDvd(uint32_t block, PendingDvdCompletion& out) {
+    std::lock_guard<std::mutex> lock(g_pendingDvdMutex);
+    for (auto it = g_pendingDvd.begin(); it != g_pendingDvd.end(); ++it) {
+        if (it->block == block) { out = *it; g_pendingDvd.erase(it); return true; }
+    }
+    return false;
+}
+
+// Cancels a read whose completion is still queued, as the drive would: its callback gets -3 (DVD_RESULT_CANCELED), then
+// the cancel callback (0: none) gets 0. False when the block has nothing queued.
+extern "C" bool DVD_HLE_CancelPending(uint32_t block, uint32_t cancelCallback) {
+    PendingDvdCompletion c{};
+    if (!TakePendingDvd(block, c)) return false;
+    try { Memory::Write32(c.block + DVD_CB_OFFSET_STATE, 10u); } catch (const Memory::AccessViolation&) {}  // DVD_STATE_CANCELED
+    InvokeDvdCallback(c.callback, -3, c.block);
+    InvokeDvdCallback(cancelCallback, 0, c.block);
+    return true;
+}
+
+extern "C" void DVD_HLE_DrainCompletions() {
+    // Deliver the completions queued when the drain starts, one at a time from the live queue: a callback that
+    // cancels another still-queued read (DVDCancel wrapper) finds it there, and reads issued from a callback wait
+    // for the next drain. A drain reached from inside a callback returns at once, so delivery stays in order.
+    static bool s_draining = false;
+    if (s_draining) return;
+    s_draining = true;
+    const struct Reset { bool& flag; ~Reset() { flag = false; } } reset{s_draining};  // also when a callback throws
+    size_t remaining = 0;
+    {
+        std::lock_guard<std::mutex> lock(g_pendingDvdMutex);
+        remaining = g_pendingDvd.size();
+    }
+    while (remaining-- > 0) {
+        PendingDvdCompletion c{};
+        {
+            std::lock_guard<std::mutex> lock(g_pendingDvdMutex);
+            if (g_pendingDvd.empty()) break;
+            c = g_pendingDvd.front();
+            g_pendingDvd.pop_front();
+        }
+        if (c.result >= 0) {
+            try {
+                Memory::Write32(c.block + DVD_CB_OFFSET_STATE, DVD_STATE_END);
+                Memory::Write32(c.block + DVD_CB_OFFSET_TRANSFERRED, static_cast<uint32_t>(c.result));
+            } catch (const Memory::AccessViolation&) {
+            }
+        }
+        InvokeDvdCallback(c.callback, c.result, c.block);
+    }
 }
 
 // Same shape as InvokeDvdCallback minus the command block: the DVDLow callbacks
@@ -937,7 +1012,7 @@ extern "C" int32_t DVDReadPrio_8015E834(uint32_t fileInfoPtr, uint32_t bufferPtr
 PPC_NATIVE_OVERRIDE(80190650 /*mkw:8015E834*/, DVDReadPrio_8015E834, int32_t, (uint32_t f, uint32_t b, int32_t l, int32_t o, int32_t p), (f, b, l, o, p));
 
 // 0x8015E74C -> DVDReadAsyncPrio (internal)
-// HLE: perform synchronous read and invoke callback immediately.
+// HLE: copy the data at once; the callback runs on a later drain (QueueDvdCompletion).
 extern "C" int32_t DVD__ReadAsyncPrio_HLE_8015e74c(uint32_t fileInfoPtr,
                                                    uint32_t bufferPtr,
                                                    int32_t length,
@@ -948,7 +1023,7 @@ extern "C" int32_t DVD__ReadAsyncPrio_HLE_8015e74c(uint32_t fileInfoPtr,
     OPUA_MILESTONE("disc-read");
     const int32_t bytesRead = DVDReadPrio_8015E834(fileInfoPtr, bufferPtr, length, offset, prio);
 
-    InvokeDvdCallback(callbackPtr, bytesRead, fileInfoPtr);
+    QueueDvdCompletion(fileInfoPtr, bytesRead, callbackPtr);
     CompleteDvdCancelState();
     return bytesRead >= 0 ? 1 : 0;
 }
@@ -1013,7 +1088,7 @@ extern "C" int32_t DVD__ReadAbsAsyncPrio_HLE_801628cc(uint32_t cmdBlockPtr,
         }
     }
 
-    InvokeDvdCallback(callbackPtr, bytesRead, cmdBlockPtr);
+    QueueDvdCompletion(cmdBlockPtr, bytesRead, callbackPtr);
     CompleteDvdCancelState();
     return bytesRead >= 0 ? 1 : 0;
 }

@@ -332,6 +332,9 @@ struct GXState {
     uint64_t producedFrame = 0;
     // Frames in a row this copy has been produced; resets after a gap.
     u32 consecutiveFrames = 0;
+    // Set when `handle` joins this copy with the one below it (stitched EFB copies): the copy the game itself made.
+    gfx::TextureHandle ownHandle;
+    u32 ownHeight = 0;
 
     operator bool() const noexcept { return handle.operator bool(); }
   };

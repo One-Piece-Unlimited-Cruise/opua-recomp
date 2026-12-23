@@ -199,6 +199,74 @@ void copy_tex(const void* dest, GXBool clear, u32 copyControl) noexcept {
   current.height = g_gxState.texCopyDstHeight;
   current.pixelFormat = g_gxState.pixelFmt;
 
+  // Stitched copies: a game may build one texture from several copies into adjacent memory, e.g. a 640x640 map
+  // from two 640x320 copies at buf and buf + 640*320*bpp (the EFB is only 528 lines high). The bound texture is
+  // looked up by its base address, so when this copy lies directly above or below another copy of the same width
+  // and format made this frame, also build a combined texture at the upper address from the two parts.
+  std::vector<gfx::StitchCopy> stitchCopies;
+  if (!is_depth_format(texCopyFmt) && !is_palette_format(texCopyFmt) && copy.handle) {
+    const auto* base = static_cast<const u8*>(dest);
+    const u32 logicalW = g_gxState.texCopyDstWidth;
+    const u32 logicalH = g_gxState.texCopyDstHeight;
+    const auto partOf = [&](const void* addr) -> const GXState::CopyTextureRef* {
+      const auto it = g_gxState.copyTextures.find(addr);
+      if (it == g_gxState.copyTextures.end() || !it->second || it->second.key.format != texCopyFmt ||
+          it->second.width != logicalW || it->second.key.width != dstWidth ||
+          it->second.producedFrame != copy.producedFrame || it->second.key.height != it->second.handle->size.height) {
+        return nullptr;
+      }
+      return &it->second;
+    };
+    const GXState::CopyTextureRef* upper = nullptr;
+    const GXState::CopyTextureRef* lower = nullptr;
+    const void* upperDest = nullptr;
+    u32 upperLogicalH = 0;
+    u32 lowerLogicalH = 0;
+    if (const auto* below = partOf(base + GXGetTexBufferSize(logicalW, logicalH, texCopyFmt, GX_FALSE, 0));
+        below != nullptr && below->key.dest != dest) {
+      upperDest = dest;
+      lower = below;
+      upperLogicalH = logicalH;
+      lowerLogicalH = below->height;
+    } else {
+      for (const auto& [addr, ref] : g_gxState.copyTextures) {
+        if (addr == dest || !ref || ref.width != logicalW) {
+          continue;
+        }
+        if (static_cast<const u8*>(addr) + GXGetTexBufferSize(ref.width, ref.height, texCopyFmt, GX_FALSE, 0) == base &&
+            partOf(addr) != nullptr) {
+          upperDest = addr;
+          upper = &ref;
+          upperLogicalH = ref.height;
+          lowerLogicalH = logicalH;
+          break;
+        }
+      }
+    }
+    if (upperDest != nullptr) {
+      const auto upperHandle = upper != nullptr ? upper->handle : copy.handle;
+      const auto lowerHandle = lower != nullptr ? lower->handle : copy.handle;
+      // The upper part may itself be a joined copy already: keep the game's own first copy.
+      const bool upperJoined = upper != nullptr && upper->ownHandle;
+      const auto ownHandle = upperJoined ? upper->ownHandle : upperHandle;
+      const u32 ownHeight = upperJoined ? upper->ownHeight : upperLogicalH;
+      const auto combined = texture::resolve_copy_texture({
+          .dest = upperDest,
+          .width = dstWidth,
+          .height = upperHandle->size.height + lowerHandle->size.height,
+          .format = texCopyFmt,
+      });
+      auto& combinedRef = g_gxState.copyTextures[upperDest];
+      combinedRef.width = logicalW;
+      combinedRef.height = upperLogicalH + lowerLogicalH;
+      combinedRef.pixelFormat = g_gxState.pixelFmt;
+      combinedRef.ownHandle = ownHandle;
+      combinedRef.ownHeight = ownHeight;
+      stitchCopies.push_back({.src = upperHandle, .dst = combined.handle, .dstX = 0, .dstY = 0});
+      stitchCopies.push_back({.src = lowerHandle, .dst = combined.handle, .dstX = 0, .dstY = upperHandle->size.height});
+    }
+  }
+
   const auto clearColor = clear && g_gxState.colorUpdate;
   const auto clearAlpha = clear && g_gxState.alphaUpdate && efb_has_alpha(g_gxState.pixelFmt);
   const auto clearDepth = clear && g_gxState.depthUpdate;
@@ -224,6 +292,7 @@ void copy_tex(const void* dest, GXBool clear, u32 copyControl) noexcept {
                              .clampTop = (copyControl & GX_CLAMP_TOP) != 0,
                              .clampBottom = (copyControl & GX_CLAMP_BOTTOM) != 0,
                              .persistent = persistent,
+                             .stitchCopies = std::move(stitchCopies),
                          });
 }
 } // namespace aurora::gx

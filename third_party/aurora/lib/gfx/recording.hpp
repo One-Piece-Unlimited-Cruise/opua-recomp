@@ -129,6 +129,8 @@ struct ResolveOptions {
   bool clampTop = false;
   bool clampBottom = false;
   bool persistent = false;
+  // Copies run after this resolve, e.g. to join adjacent copies into one texture.
+  std::vector<StitchCopy> stitchCopies;
 };
 
 void resolve_pass_into(TextureHandle texture, ClipRect rect, bool clearColor, bool clearAlpha, bool clearDepth,

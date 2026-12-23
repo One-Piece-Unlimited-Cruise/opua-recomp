@@ -1,4 +1,5 @@
 #include "hle_stubs.h"
+extern "C" void DVD_HLE_DrainCompletions();
 #include "hle/opua/opua_hle_switch.h"
 #include "memory.h"
 #include "abi_bridge.h"
@@ -336,6 +337,8 @@ void AdvanceRetrace(CpuContext* ctx, Clock::time_point retraceStamp, bool servic
     }
 
     if (ctx) {
+        // Queued DVD read completions (storage/dvd.cpp) arrive at least once a frame, as the drive's interrupt would.
+        DVD_HLE_DrainCompletions();
         ctx->gpr[3] = retraceValue;
         if (preCb) {
             InvokeIndirectCpu(preCb, ctx);
@@ -665,7 +668,7 @@ extern "C" void VIInit_caseD_0_HLE_801b9934(CpuContext* ctx)
     (void)ctx;
     RT_LOG(RT_TAG_VI) << "VIInit_caseD_0_801b9934 stubbed" << std::endl;
 }
-PPC_NATIVE_OVERRIDE_VOID(80197FB4 /*mkw:801B9934*/, VIInit_caseD_0_HLE_801b9934, (CpuContext* ctx), (ctx));
+OPUA_UNBOUND(PPC_NATIVE_OVERRIDE_VOID, 801B9934, VIInit_caseD_0_HLE_801b9934, (CpuContext* ctx), (ctx));
 
 extern "C" void VIInit_caseD_1_HLE_801b993c(CpuContext* ctx)
 {

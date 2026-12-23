@@ -269,7 +269,12 @@ void handle_capture_copies(ByteReader& reader) {
       fail(fmt::format("{} is not a texture copy destination", source));
       return;
     }
-    const auto& copy = it->second;
+    // A joined copy (stitched EFB copies) reads back as the copy the game made to this address.
+    auto copy = it->second;
+    if (copy.ownHandle) {
+      copy.handle = copy.ownHandle;
+      copy.height = copy.ownHeight;
+    }
     const auto format = format_info(copy.key.format);
     const uint32_t size = byte_size(copy.key.format, copy.width, copy.height);
     if (!format || size == 0) {

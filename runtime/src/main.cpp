@@ -795,7 +795,9 @@ void ShowRuntimeFatalPopup(std::string_view category, std::string_view details) 
                 message.append("\n\n[Additional details were written to the crash log.]");
             }
         }
-        message.append("\n\nSee the One Piece: Recompiled Adventure Logs folder for the full diagnostic.");
+        // Name the real folder (kApplicationDirectoryName, or a portable UserData), not the display name.
+        message.append("\n\nThe full diagnostic is in this run's log folder:\n");
+        message.append(RuntimeConfigFile::PathToUtf8(GetRunLogDirectory()));
 #if defined(_WIN32)
         ::MessageBoxA(nullptr, message.c_str(), "One Piece: Recompiled Adventure - Fatal Error",
                       MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TASKMODAL);

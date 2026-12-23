@@ -36,6 +36,14 @@ using webgpu::Viewport;
 
 struct TextureRef;
 using TextureHandle = std::shared_ptr<TextureRef>;
+// A finished copy texture copied into a region of a larger texture right after an EFB resolve: a guest texture
+// assembled from several GXCopyTex calls into adjacent memory (stitched EFB copies).
+struct StitchCopy {
+  TextureHandle src;
+  TextureHandle dst;
+  uint32_t dstX = 0;
+  uint32_t dstY = 0;
+};
 using AfterSubmitCallback = std::function<void()>;
 // Re-encodes the frame for interpolated presentation slot `slot` into `cmd`.
 struct InterpolationReplay {

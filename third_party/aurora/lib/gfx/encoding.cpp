@@ -308,6 +308,24 @@ void render(wgpu::CommandEncoder& cmd, FramePacket& frame, RenderPass& passInfo,
     }
   }
 
+  for (const auto& stitch : passInfo.stitchCopies) {
+    if (!stitch.src || !stitch.dst || stitch.dstX >= stitch.dst->size.width || stitch.dstY >= stitch.dst->size.height) {
+      continue;
+    }
+    const webgpu::gpu_prof::Zone zone{cmd, "Stitch copy"};
+    const wgpu::TexelCopyTextureInfo src{.texture = stitch.src->texture};
+    const wgpu::TexelCopyTextureInfo dst{
+        .texture = stitch.dst->texture,
+        .origin = wgpu::Origin3D{.x = stitch.dstX, .y = stitch.dstY},
+    };
+    const wgpu::Extent3D size{
+        .width = std::min(stitch.src->size.width, stitch.dst->size.width - stitch.dstX),
+        .height = std::min(stitch.src->size.height, stitch.dst->size.height - stitch.dstY),
+        .depthOrArrayLayers = 1,
+    };
+    cmd.CopyTextureToTexture(&src, &dst, &size);
+  }
+
   if (passInfo.snapshotColorDst) {
     const webgpu::gpu_prof::Zone zone{cmd, "Pass snapshot"};
     const wgpu::TexelCopyTextureInfo src{

@@ -116,6 +116,8 @@ struct RenderPass {
   // The pass feeds a texture the guest keeps, so its draws wait for pipelines instead of skipping.
   bool requireReadyPipelines = false;
   std::vector<tex_palette_conv::ConvRequest> paletteConvs;
+  // Run after the resolve (stitched EFB copies).
+  std::vector<StitchCopy> stitchCopies;
 
   RenderTargetLayout target_layout() const noexcept;
   bool has_consumer() const { return resolveTarget || snapshotColorDst || snapshotDepthDst || snapshotNormalDst; }
