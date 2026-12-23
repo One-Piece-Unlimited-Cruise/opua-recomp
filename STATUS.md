@@ -3,6 +3,10 @@
 The hand-off between sessions. Read this first; update it last. One iteration of the loop is described in
 [LOOP.md](LOOP.md). Measured numbers live in the metrics block below (rewritten by `node programs/Recomp/tools/status.mjs`).
 
+**SDK behaviour checked against this game's code (2026-12-23).** `OSCreateThread` fills the FP registers of a new thread with -1
+(0x100 bytes each, both releases), not 0. Not needed here: async safe-open flag 5 (this SDK stores only 3 / 4), a TV format seed
+(both releases are NTSC, the default), `VIGetScanMode` and `NANDMove` (not linked).
+
 **Fixes and tools shared between the recompilations (2026-12-23).** Async DVD reads complete on a later drain (`DVD_HLE_DrainCompletions`: every VI retrace, `DVDGetDriveStatus`,
   `DVDGetCommandBlockStatus`; `DVDCancel` / `DVDCancelAsync` answer a queued read with -3), so the read's block stays BUSY after the call
   as on the console (`hle/opua/dvd_opua.cpp`). aurora joins vertically adjacent texture copies of one frame (stitched EFB copies).
