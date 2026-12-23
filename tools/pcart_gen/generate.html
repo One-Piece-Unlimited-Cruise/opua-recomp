@@ -7,10 +7,11 @@
 <script type="module">
 // Runs pcart_opua.js on every picture of specs.js (served as PNGs cut from the user's disc by serve.mjs) and splits each
 // result: the drawImage / clearRect calls whose source is the game picture are recorded as geometry and skipped,
-// everything else (the keyglyph.js glyphs) lands on a transparent layer. The recording is replayed under the glyph
-// layer next to the direct output, so the split can be checked by eye (and by maxdiff).
+// the places of the buttons are recorded by slots.js (served in the place of keyglyph.js), everything else (arrows, plus
+// signs) lands on a transparent layer. The recording is replayed under that layer next to the direct output (maxdiff).
 import { PcArt } from '/pcart_opua.js';
 import { SPECS } from '/specs.js';
+import { slots } from '/keyglyph.js';
 
 const log = t => { document.getElementById('log').textContent += '\n' + t; fetch('/log', { method: 'POST', body: JSON.stringify({ text: t }) }); };
 const rec = new Map();
@@ -62,9 +63,10 @@ for (let n = 0; n < SPECS.length; n++) {
     }
     const img = { canvas: src, w: src.width, h: src.height, sources };
     const full = new PcArt().make(img, spec);
-    splitting = true; rec.clear();
-    const split = new PcArt().make(img, spec);
-    splitting = false;
+    splitting = true; rec.clear(); slots.list = [];
+    const split = new PcArt().make(img, spec), places = slots.list;
+    splitting = false; slots.list = null;
+    const marked = full.canvas.getContext('2d');
     const ops = rec.get(split.canvas) ?? [];
     // A source that is the picture itself is index 0.
     for (const o of ops) if (o._cv === src) o.src = 0;
@@ -77,9 +79,10 @@ for (let n = 0; n < SPECS.length; n++) {
     }
     origDraw.call(g, split.canvas, 0, 0);
     const a = pixelsOf(full.canvas).data, b = pixelsOf(re).data; let diff = 0; for (let i = 0; i < a.length; i++) diff = Math.max(diff, Math.abs(a[i] - b[i]));
+    marked.strokeStyle = '#f0f'; for (const s of places) marked.strokeRect(s.x + 0.5, s.y + 0.5, s.w - 1, s.h - 1);
     show(`${spec.note} 0x${spec.id.toString(16)} ops ${ops.length} maxdiff ${diff}`, src, full.canvas);
     previews.push({ note: spec.note, src, out: full.canvas });
-    pics.push({ disc: spec.disc === 'jp' ? 2 : 1, note: spec.note, id: spec.id, atlas: atlas[n].atlas, shrink: !!spec.shrink, sources: spec.sources ?? [], srcW: src.width, srcH: src.height, w: split.canvas.width, h: split.canvas.height, ops, glyph: crop(split.canvas), diff });
+    pics.push({ disc: spec.disc === 'jp' ? 2 : 1, note: spec.note, id: spec.id, atlas: atlas[n].atlas, shrink: !!spec.shrink, sources: spec.sources ?? [], srcW: src.width, srcH: src.height, w: split.canvas.width, h: split.canvas.height, ops, glyph: crop(split.canvas), slots: places, diff });
   } catch (e) { log(`FAIL ${spec.disc} ${spec.note} 0x${spec.id.toString(16)}: ${e.message}`); }
 }
 // Preview sheet: original | PC version, 2x, on a mid grey.

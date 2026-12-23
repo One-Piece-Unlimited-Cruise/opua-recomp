@@ -1,33 +1,12 @@
-// PC button art for One Piece Unlimited Adventure (RIPEAF and RIPJAF), drawn in the browser by tools/pcart_gen (not in the game).
-// Every picture that shows a Wii Remote / Nunchuk button is drawn again with the key or mouse button that the
-// recompilation's keyboard / mouse scheme sends for that button (runtime/src/hle/opua/wiimote_opua.cpp kBindings, fixed
-// bindings). The kinds icon / circle / strip / tuika are the Unlimited Cruise 1 Play tab's PcArt recipes
-// (the UC1 recompilation's programs/apps/play/web/play/ui/pcart.js), the glyphs its keyglyph.js; `compose` is new for OPUA (a button
-// inside a bar, the fishing PlayGuide panels). Vault: entities/button-art.
-import { GREY, TEAL, bindGlyph, glyphW, isMouse, arrow, burst } from './keyglyph.js';
+// Button pictures for One Piece Unlimited Adventure (RIPEAF and RIPJAF), drawn in the browser by tools/pcart_gen (not in the game).
+// Every picture that shows a Wii Remote / Nunchuk button is rebuilt around the places where the recompilation draws the
+// input that is bound to that button's action (slots.js; runtime/src/op_controls.cpp Prompt). The kinds icon / circle / strip /
+// tuika are the Unlimited Cruise 1 Play tab's PcArt recipes (the UC1 recompilation's programs/apps/play/web/play/ui/pcart.js);
+// `compose` is new for OPUA (a button inside a bar, the fishing PlayGuide panels). Vault: entities/button-art.
+import { GREY, TEAL, bindGlyph, glyphW, isMouse, arrow, burst, slots } from './keyglyph.js';
 
-// The first binding of each action in wiimote_opua.cpp kBindings (code: the Play app's KeyboardEvent.code naming,
-// label: its keyLabel()).
-export const KEYS = {
-  attack: { code: 'Mouse0', label: 'LMB' },       // A (field: attack)
-  jump: { code: 'Space', label: 'Space' },        // B
-  dodge: { code: 'ShiftLeft', label: 'Shift' },   // C in menus; field: tap = A+B, hold = the C dash macro
-  shake: { code: 'Mouse2', label: 'RMB' },        // a held Remote swing
-  skill1: { code: 'KeyQ', label: 'Q' },           // the macro C, then C + A (Break Shot row 7 "C + A")
-  skill2: { code: 'KeyR', label: 'R' },           // the macro C, then C + shake (row 8 "C + shake")
-  lockOn: { code: 'Mouse1', label: 'MMB' },       // Z
-  interact: { code: 'KeyE', label: 'E' },         // A (confirm, check)
-  look: { code: 'KeyV', label: 'V' },             // 1
-  charSelect: { code: 'KeyC', label: 'C' },       // − (field)
-  pause: { code: 'Escape', label: 'Esc' },        // + (field); B in menus
-  menu: { code: 'Tab', label: 'Tab' },            // + (always)
-  back: { code: 'Escape', label: 'Esc' },         // B in menus: Esc's Pause macro sends B while a menu is up (Back's own key is Backspace)
-  minus: { code: 'KeyX', label: 'X' },            // − (menus)
-  move: { code: null, label: 'WASD' },            // the Control Stick
-  dpadLR: { code: null, label: '←→' },            // D-pad left / right
-  dpadUD: { code: null, label: '↑↓' },            // D-pad up / down
-  dpad: { code: null, label: '↑↓←→' },
-};
+// In menus the game's A, B, C and Z confirm, go back and so on (op_controls.cpp Prompt names).
+const MENU = { interact: 'A', back: 'B', dodge: 'C', lockOn: 'Z' };
 
 const pixels = im => ({ f: { x: 0, y: 0, w: im.w, h: im.h }, d: im.canvas.getContext('2d').getImageData(0, 0, im.w, im.h).data });
 const isWhite = (d, i) => d[i] > 200 && d[i + 1] > 200 && d[i + 2] > 200 && d[i + 3] > 200;
@@ -35,8 +14,12 @@ const canvas = (w, h) => { const c = document.createElement('canvas'); c.width =
 const out = c => ({ canvas: c, w: c.width, h: c.height });
 
 export class PcArt {
-  bind(k) { if (k === '+') return { plus: true }; const b = KEYS[k]; if (!b) throw new Error('no key for ' + k); return b; }
+  bind(k) { return k === '+' ? { plus: true } : { code: null, label: (this.menu && MENU[k]) || k }; }
   make(img, spec) {
+    this.menu = spec.kind === 'strip' || spec.kind === 'compose' || !!spec.menu;
+    // A button inside other art has only its own room, one in a strip or on its own may be wider.
+    slots.ratio = spec.kind === 'circle' || spec.kind === 'tuika' || spec.kind === 'compose' ? 1.12 : 1.45;
+    slots.cover = spec.kind === 'circle';
     const keys = (spec.keys ?? []).map(k => this.bind(k));
     return this[spec.kind](img, spec, keys);
   }
@@ -162,11 +145,6 @@ export class PcArt {
 // such as "While Charging" reads in the pictures' face. img.sources[k] are the other pictures (spec.sources order).
 // The NTSC-J Hold picture is 120 px wide: its new picture is 132 like the others.
 const GUIDE_W = 132;
-export const FISH_KEYS = {
-  fishCast: { code: 'Mouse0', label: 'LMB' }, fishHook: { code: 'Mouse2', label: 'RMB' },
-  fishLeanLeft: { code: 'KeyA', label: 'A' }, fishLeanRight: { code: 'KeyD', label: 'D' }, fishRaise: { code: 'KeyW', label: 'W' },
-  shake: { code: 'Mouse2', label: 'RMB' },
-};
 // The row of the white rule under the title (>= 60 % of the row near-white and opaque), or 25.
 function ruleRow(cv) {
   const d = cv.getContext('2d').getImageData(0, 0, cv.width, Math.min(cv.height, 40)).data;
@@ -275,7 +253,7 @@ PcArt.prototype.guide = function (img, spec) {
   const miss = [];
   for (const r of rows) {
     if (r.keys) {
-      const ks = r.keys.map(k => FISH_KEYS[k]);
+      const ks = r.keys.map(k => this.bind(k));
       const gap = r.arrow === 'leftright' ? 22 : 6, ws = ks.map(k => glyphW(g, k.code, k.label));
       const tail = r.arrow && r.arrow !== 'leftright' ? 16 : 0;
       let x = Math.round((GUIDE_W - (ws.reduce((a, b) => a + b, 0) + gap * (ws.length - 1))) / 2);

@@ -42,34 +42,40 @@ natively.
 **Sound.** The Wii's audio DSP is replaced by a native AX mixer, and the game's music, sounds and voices play through
 the PC's audio device. Sounds the game sends only to the Wii Remote speaker are not played.
 
-**Controls: keyboard, mouse and gamepad.** A virtual Wii Remote + Nunchuk is driven from the keyboard and mouse, or
-from the first SDL gamepad. The layouts are fixed. Keyboard and mouse:
+**Controls: keyboard, mouse and gamepad.** A virtual Wii Remote + Nunchuk is driven by the keyboard, the mouse and every
+connected gamepad together. The layout at first:
 
-| Action | Keys |
-|---|---|
-| Move (Nunchuk stick) | W A S D (Caps Lock: walk) |
-| Turn the camera | Mouse (on the field; hold Alt to free the cursor) |
-| Attack (A) | Left mouse button, J |
-| Jump (B) | Space, K |
-| Swing the remote (shake) | Right mouse button, L (hold) |
-| Dodge / dash | Shift (tap / hold) |
-| Skills | Q (C, then C + A), R (C, then C + shake) |
-| Shake the Nunchuk (struggle) | O |
-| Z | Middle mouse button, T; mouse wheel: Z double tap |
-| Confirm (A) | E, Enter |
-| Items (D-pad) | 1 - 4, arrow keys |
-| + / − / 1 | Esc or Tab / C or X / V |
-| Back (B) | Backspace |
+| Action | Keyboard and mouse | Gamepad (Xbox names) |
+|---|---|---|
+| Move (Nunchuk stick) | W A S D (Caps Lock: walk) | Left stick |
+| Turn the camera | Mouse (on the field; hold Alt to free the cursor) | Right stick |
+| Attack, talk (A) | Left mouse button, J; E, Enter | X |
+| Jump (B) | Space, K | A |
+| Swing the remote (shake) | Right mouse button, L (hold) | Y |
+| Dodge / dash | Shift (tap / hold) | B (tap / hold) |
+| Skills | Q (C, then C + A), R (C, then C + shake) | LB, RB |
+| Lock on (Z); next target (Z double tap) | Middle mouse button, T; mouse wheel | LT; RT |
+| Shake the Nunchuk (struggle) | O | Right stick press |
+| Look around (1) | V | Left stick press |
+| Items (D-pad) | 1 - 4, arrow keys | D-pad |
+| Pause menu (+); choose character (−) | Esc or Tab; C or X | Menu; View |
+| Menus: confirm, back | E or Enter; Esc, Backspace or right click | A; B |
+| Menus: change view (C), discard (−) | Shift; X | Y; X |
 
-In menus and windows the layout switches to menu use (WASD moves the cursor, Esc and right click go back).
+In menus W A S D and the left stick also move the cursor. With a pickaxe or net in the hand, hold the shake input and drag
+the mouse (or push the right stick) to swing it. On Nintendo pads the menus confirm with A and go back with B. A GameCube
+controller and a single Joy-Con have fewer inputs, so some actions start without one: a GameCube controller has no second
+skill, next target, struggle and look around, a single Joy-Con no camera, D-pad, next target and look around.
 
-Gamepad: left stick = Nunchuk stick, South = A, East = B, West = 1, North = 2, Start = +, Back = −, Guide = HOME,
-D-pad = D-pad, left trigger = Z, left shoulder = C, right shoulder = shake.
+Everything can be changed under **F10 > Controls**: click an input and press the new one. Every action takes up to two
+inputs, and an input may do one thing on the field and another in menus. Each kind of gamepad keeps its own layout. The
+game's own button pictures follow: tutorials, prompts and menu help show the input that is really bound, for the device
+used last (keyboard and mouse, Xbox, PlayStation, Nintendo Switch, GameCube or Steam). The same page fixes one kind of
+picture or brings the Wii's back.
 
 **Made for a PC.** Not in the original; the first three can be switched off under F10 > Game:
 
 - **Mouse camera:** the mouse turns the field camera (sensitivity, invert vertical).
-- **PC button art:** tutorials, prompts and menu help show the keys and mouse buttons instead of the Wii Remote.
 - **Cheats and Debug in the pause menu:** Cheats has General (Infinite HP / SP, Always Break Shot, No Knockdown,
   Freeze Enemies, Instant Level Up) and Items (add any item); Debug has an enemy AI view (rings, target lines, an
   inspector, the CharaAI planner, a decision log).
@@ -77,8 +83,8 @@ D-pad = D-pad, left trigger = Z, left shoulder = C, right shoulder = shake.
   with the keys; the fishing guides show those keys. `OPUA_HLE_FISHING_PC=0` switches it off.
 
 **An in-game settings bar.** Press **F10** in the game window for the runtime settings bar: graphics (resolution,
-aspect, VSync, FPS counter), audio (master, music, sound effects, UI and voice volume), a Controllers page that shows
-the detected gamepad and can set up one SDL does not recognise, and the Game page above. Changes go to `Config.toml`.
+aspect, VSync, FPS counter), audio (master, music, sound effects, UI and voice volume), a Controls page (see above) that
+can also set up a gamepad SDL does not recognise, and the Game page above. Changes go to `Config.toml`.
 
 **Offline only.** The game has no online features, so the runtime has no network stack: no sockets, TLS or
 WiiConnect24 service, and it never connects to the internet. The two local WiiConnect24 requests the game's SDK makes at

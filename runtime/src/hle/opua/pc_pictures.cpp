@@ -1,10 +1,11 @@
-// PC button art for the keyboard / mouse scheme (not in the game; [game] pc_button_art, on by default). Every picture
-// of One Piece Unlimited Adventure (RIPEAF, RIPJAF) that shows a Wii Remote / Nunchuk button is drawn again with the key or
-// mouse button that wiimote_opua.cpp sends for that button (vault entities/button-art lists them). tools/pcart_gen ran
-// the recipes on the disc pictures and recorded, per picture, the drawing operations that use the game picture
-// (copies, stretches, mirrors, clears: geometry only) and a layer with only the key glyphs (pc_art.inc). Here the
-// operations are replayed on the user's own disc picture and the glyph layer is laid over it, so no game pixels are
-// stored. A picture whose size differs from the one recorded keeps the game's art. Ported from the Unlimited Cruise 2
+// Button pictures with the input that is bound now (not in the game). Every picture of One Piece Unlimited Adventure (RIPEAF,
+// RIPJAF) that shows a Wii Remote / Nunchuk button (vault entities/button-art lists them) is rebuilt when the game loads it, and
+// drawn again whenever a binding or the device in use changes (OpuaPcArt_Update). tools/pcart_gen ran the recipes on the
+// disc pictures and recorded, per picture, the drawing operations that use the game picture (copies, stretches, mirrors,
+// clears: geometry only), the places of the buttons and a layer with the marks (pc_art.inc). Here the operations are
+// replayed on the user's own disc picture and the bound inputs (op_controls.cpp Prompt, button_icons.cpp) are drawn into the
+// places, so no game pixels are stored. The Controls page's "Wii (original pictures)" keeps the game's art from the next
+// load on. A picture whose size differs from the one recorded keeps the game's art. Ported from the Unlimited Cruise 2
 // recompilation's pc_pictures.cpp; OPUA keeps almost all of these pictures as frames of shared ALTX atlases, so the
 // swap works on whole atlases.
 //
@@ -31,6 +32,8 @@
 #include "guest_function_imports.h"
 #include "gx_texel.h"
 #include "memory.h"
+#include "button_icons.h"
+#include "op_controls.h"
 #include "runtime_config.h"
 #include "runtime_log.h"
 #include "hle/opua/opua_hle_switch.h"
@@ -45,6 +48,8 @@
 #include <string>
 #include <tuple>
 #include <vector>
+
+extern "C" void GxNotifyGuestRamDmaWrite(uint32_t addr, uint32_t size);
 
 namespace {
 
@@ -97,7 +102,7 @@ const PcArtPic* FindArt(uint32_t id, bool atlasFrame) {
 // The recorded canvas operations on the game picture: drawImage(src, sx, sy, sw, sh, dx, dy, dw, dh) and
 // clearRect(dx, dy, dw, dh) under the 2D transform m (a, b, c, d, e, f), with the canvas's sampling (bilinear while
 // imageSmoothingEnabled, else nearest; sampling stays inside the source rectangle) and source-over compositing; then the
-// glyph layer over it. Kind 2 draws the caption ink of a source (CaptionInk). srcs[0] is the picture itself, srcs[k] the
+// marks over it (DrawButtons adds the inputs). Kind 2 draws the caption ink of a source (CaptionInk). srcs[0] is the picture itself, srcs[k] the
 // picture p.srcIds[k - 1].
 //
 // CaptionInk: the caption letters of a PlayGuide picture without its panel, as tools/pcart_gen/pcart_opua.js inkLayer
@@ -257,6 +262,42 @@ std::vector<uint8_t> EncodeRgb5a3(int w, int h, const uint8_t* rgba) {
     return out;
 }
 
+std::vector<uint8_t> Encode(uint32_t fourCc, const Image& pic) {
+    return fourCc == kFourCcGc32 ? OpuaGx::EncodeRgba8(pic.w, pic.h, pic.rgba.data()) : EncodeRgb5a3(pic.w, pic.h, pic.rgba.data());
+}
+
+// The inputs that are bound now, drawn into the places of a picture.
+void DrawButtons(Image& im, const PcArtPic& p) {
+    const std::string device = ButtonIcons::PromptDevice();
+    for (uint32_t i = 0; i < p.slotCount; ++i) {
+        const PcArtSlot& s = p.slots[i];
+        std::vector<std::string> icons;
+        for (const OpControls::PromptInput& input : OpControls::Prompt(s.name, device)) {
+            icons.push_back(ButtonIcons::Name(device, input.input, input.wholeStick));
+            if (s.teal && ButtonIcons::Find("teal " + icons.back())) icons.back() = "teal " + icons.back();
+        }
+        if (s.cover) ButtonIcons::Draw(im.rgba.data(), im.w, im.h, "blank", s.x + s.w / 2, s.y + s.h / 2, s.h);  // over the game's own button
+        ButtonIcons::DrawRow(im.rgba.data(), im.w, im.h, icons, s.x, s.y - 1.5f, s.w, s.h + 3.0f, s.h, 1.0f, 0);
+    }
+}
+
+// Pictures handed to the game, kept to draw them again in place when a binding or the device changes. The game frees a
+// texture without a word, so one is only touched while its memory still holds exactly what was written there.
+struct Button { const PcArtPic* art; int x, y; Image pic; };  // a picture without its inputs, and where it is on the sheet
+struct Live { uint32_t px = 0, fourCc = 0; Image sheet; std::vector<Button> buttons; std::vector<uint8_t> texels; };
+std::vector<Live> g_live;
+
+Image Compose(const Live& live) {
+    Image out = live.sheet;
+    for (const Button& b : live.buttons) {
+        Image pic = b.pic;
+        DrawButtons(pic, *b.art);
+        for (int y = 0; y < pic.h; ++y) for (int x = 0; x < pic.w; ++x)
+            if (b.x + x < out.w && b.y + y < out.h) std::memcpy(out.At(b.x + x, b.y + y), pic.At(x, y), 4);
+    }
+    return out;
+}
+
 // A new image of pic's size in `fourCc` ('G5A3' or 'GC32'), allocated in whole 4 x 4 tiles and then given the
 // picture's true size, so SetImage builds a texture of exactly that size.
 uint32_t MakeImage(const CpuContext& c, uint32_t fourCc, const Image& pic) {
@@ -267,26 +308,12 @@ uint32_t MakeImage(const CpuContext& c, uint32_t fourCc, const Image& pic) {
         if (GuestPtr(img)) Call(c, VFunc(img, 0x10), {img});
         return 0;
     }
-    const std::vector<uint8_t> tex = fourCc == kFourCcGc32 ? OpuaGx::EncodeRgba8(pic.w, pic.h, pic.rgba.data())
-                                                           : EncodeRgb5a3(pic.w, pic.h, pic.rgba.data());
+    const std::vector<uint8_t> tex = Encode(fourCc, pic);
     if (tex.size() != OpuaGx::ByteSize(fourCc == kFourCcGc32 ? 6 : 5, pw, ph)) { Call(c, VFunc(img, 0x10), {img}); return 0; }
     for (size_t i = 0; i < tex.size(); ++i) Memory::Write8(px + static_cast<uint32_t>(i), tex[i]);
     Memory::Write16(img + 8, static_cast<uint16_t>(pic.w));
     Memory::Write16(img + 0xA, static_cast<uint16_t>(pic.h));
     return img;
-}
-
-// Gives texture `tex` (a root) the image and releases our reference to it.
-bool SetTextureImage(const CpuContext& c, uint32_t tex, uint32_t fourCc, const Image& pic) {
-    const uint32_t img = MakeImage(c, fourCc, pic);
-    if (!img) return false;
-    if (Memory::Read32(img + 0xC) & 31)
-        RT_LOG(RT_TAG_HLE) << "[opua] pc art: image pixels 0x" << std::hex << Memory::Read32(img + 0xC) << std::dec
-                           << " not 32-byte aligned (SetupTexObj copies them)" << std::endl;
-    Memory::Write8(tex + 0x3A, 1);  // one layer: SetupTexObj only ever sets 2, for the two-layer formats
-    Call(c, VFunc(tex, 0x2C), {tex, img});
-    Call(c, VFunc(img, 0x10), {img});
-    return true;
 }
 
 // OPUA_PC_ART_DUMP=<dir>: every rebuilt picture as <dir>/<id hex>.rgba (u32 LE width, u32 LE height, straight RGBA), to
@@ -302,6 +329,26 @@ void DumpPicture(uint32_t id, const Image& pic) {
         std::fwrite(pic.rgba.data(), 1, pic.rgba.size(), f);
         std::fclose(f);
     }
+}
+
+// Gives texture `tex` (a root) the image and releases our reference to it.
+bool SetTextureImage(const CpuContext& c, uint32_t tex, uint32_t fourCc, Image sheet, std::vector<Button> buttons) {
+    Live live{0, fourCc, std::move(sheet), std::move(buttons), {}};
+    const Image pic = Compose(live);
+    for (const Button& b : live.buttons) DumpPicture(b.art->id, Crop(pic, b.x, b.y, b.pic.w, b.pic.h));
+    const uint32_t img = MakeImage(c, fourCc, pic);
+    if (!img) return false;
+    live.px = Memory::Read32(img + 0xC);
+    live.texels = Encode(fourCc, pic);
+    std::erase_if(g_live, [&](const Live& l) { return l.px == live.px; });
+    g_live.push_back(std::move(live));
+    if (Memory::Read32(img + 0xC) & 31)
+        RT_LOG(RT_TAG_HLE) << "[opua] pc art: image pixels 0x" << std::hex << Memory::Read32(img + 0xC) << std::dec
+                           << " not 32-byte aligned (SetupTexObj copies them)" << std::endl;
+    Memory::Write8(tex + 0x3A, 1);  // one layer: SetupTexObj only ever sets 2, for the two-layer formats
+    Call(c, VFunc(tex, 0x2C), {tex, img});
+    Call(c, VFunc(img, 0x10), {img});
+    return true;
 }
 
 struct Rect { int x, y, w, h; };
@@ -369,7 +416,6 @@ void PatchAtlas(const CpuContext& c, uint32_t root) {
         std::vector<const Image*> srcs;
         for (const Image& im : crops) srcs.push_back(&im);
         placed.push_back({f, ReplayArt(*f.art, srcs), f.r});
-        DumpPicture(f.art->id, placed.back().pic);
     }
     if (placed.empty()) return;
     // Every rebuilt frame's old area is cleared; a picture that fits its old rect is centred in it (the rect stays),
@@ -419,7 +465,12 @@ void PatchAtlas(const CpuContext& c, uint32_t root) {
         if (p.r.x == p.f.r.x && p.r.y == p.f.r.y && p.r.w == p.f.r.w && p.r.h == p.f.r.h) continue;
         for (int y = 0; y < p.pic.h; ++y) for (int x = 0; x < p.pic.w; ++x) std::memcpy(sheet.At(p.r.x + x, p.r.y + y), p.pic.At(x, y), 4);
     }
-    if (!SetTextureImage(c, root, kFourCcG5a3, sheet)) {
+    std::vector<Button> buttons;
+    for (const Placed& p : placed) {
+        const bool centred = p.r.x == p.f.r.x && p.r.y == p.f.r.y && p.r.w == p.f.r.w && p.r.h == p.f.r.h;
+        buttons.push_back({p.f.art, p.r.x + (centred ? (p.r.w - p.pic.w) / 2 : 0), p.r.y + (centred ? (p.r.h - p.pic.h) / 2 : 0), p.pic});
+    }
+    if (!SetTextureImage(c, root, kFourCcG5a3, sheet, std::move(buttons))) {
         RT_LOG(RT_TAG_HLE) << "[opua] pc art: no memory for a " << sheet.w << "x" << sheet.h << " sheet, kept the game's art" << std::endl;
         return;
     }
@@ -448,17 +499,39 @@ void PatchAlig(const CpuContext& c, uint32_t tex, const PcArtPic& art) {
         return;
     }
     const Image pic = ReplayArt(art, {&src});
-    DumpPicture(art.id, pic);
-    if (SetTextureImage(c, tex, kFourCcGc32, pic))
+    if (SetTextureImage(c, tex, kFourCcGc32, pic, {{&art, 0, 0, pic}}))
         RT_LOG(RT_TAG_HLE) << "[opua] pc art: 0x" << std::hex << art.id << std::dec << " (" << art.note << ") " << pic.w << "x" << pic.h << std::endl;
 }
 
 bool Enabled() {
     static const bool sw = OpuaHleEnabled("OPUA_HLE_PC_ART");
-    return sw && RuntimeConfigFile::PcButtonArt(true);
+    return sw && !ButtonIcons::GameArt();
 }
 
 }  // namespace
+
+// Once per game frame (KPADRead): draws every picture again when what it shows changed.
+void OpuaPcArt_Update() {
+    static uint32_t drawn = 0;
+    const uint32_t now = ButtonIcons::Generation();
+    if (now == drawn) return;
+    drawn = now;
+    int written = 0;
+    std::erase_if(g_live, [&](Live& live) {
+        const uint32_t size = static_cast<uint32_t>(live.texels.size());
+        uint8_t* memory = Memory::GetPointer(live.px, size);
+        if (!memory || std::memcmp(memory, live.texels.data(), size) != 0) return true;  // freed and used for something else
+        std::vector<uint8_t> tex = Encode(live.fourCc, Compose(live));
+        if (tex == live.texels) return false;
+        std::memcpy(memory, tex.data(), size);
+        GxNotifyGuestRamDmaWrite(live.px, size);
+        live.texels = std::move(tex);
+        ++written;
+        return false;
+    });
+    const std::string device = ButtonIcons::PromptDevice();
+    RT_LOG(RT_TAG_HLE) << "[opua] button art: " << (device.empty() ? "keyboard" : device) << ", " << written << " of " << g_live.size() << " sheets redrawn" << std::endl;
+}
 
 extern "C" void OpuaPcArt_LoadAltx(CpuContext* ctx) {
     const CpuContext c = *ctx;

@@ -800,7 +800,10 @@ void ShowRuntimeFatalPopup(std::string_view category, std::string_view details) 
         message.append("\n\nThe full diagnostic is in this run's log folder:\n");
         message.append(RuntimeConfigFile::PathToUtf8(GetRunLogDirectory()));
 #if defined(_WIN32)
-        ::MessageBoxA(nullptr, message.c_str(), "One Piece: Recompiled Adventure - Fatal Error",
+        // The folder may hold any character of the user's name, which the ANSI dialog would garble.
+        std::wstring wide(static_cast<size_t>(::MultiByteToWideChar(CP_UTF8, 0, message.c_str(), -1, nullptr, 0)), L'\0');
+        ::MultiByteToWideChar(CP_UTF8, 0, message.c_str(), -1, wide.data(), static_cast<int>(wide.size()));
+        ::MessageBoxW(nullptr, wide.c_str(), L"One Piece: Recompiled Adventure - Fatal Error",
                       MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TASKMODAL);
 #else
         // The shipped product is Windows-first. Keep non-Windows builds safe

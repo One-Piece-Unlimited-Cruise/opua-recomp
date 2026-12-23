@@ -16,7 +16,7 @@ const US_SPECS = [
   { arc: 'menu/fight_mode/setting_en.aar', id: 0x42a20000, kind: 'icon', keys: ['interact'], menu: true, note: 'versus settings A prompt as_off' },
   { arc: 'menu/fight_mode/setting_en.aar', id: 0x42a20001, kind: 'icon', keys: ['interact'], menu: true, pressed: true, note: 'versus settings A prompt as_on' },
   // Title: "PRESS (A)".
-  { arc: 'menu/title_com_tex_en.aar', id: 0xa14200, kind: 'circle', keys: ['interact'], xmin: 80, xmax: 124, note: 'title PRESS (A)' },
+  { arc: 'menu/title_com_tex_en.aar', id: 0xa14200, kind: 'circle', menu: true, keys: ['interact'], xmin: 80, xmax: 124, note: 'title PRESS (A)' },
   // Orb window: "(A) Orb Activated!!" bars (the dimmed ones have a light grey circle).
   { arc: 'window/orb/orb_en.aar', id: 0xa00238, kind: 'circle', keys: ['interact'], xmax: 50, note: '(A) Orb Activated!!' },
   { arc: 'window/orb/orb_en.aar', id: 0xa00239, kind: 'circle', keys: ['interact'], xmax: 50, white: 140, note: '(A) Orb Activated!! dimmed' },
