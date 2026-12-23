@@ -59,6 +59,12 @@ target_link_libraries(opua_platform_paths_tests PRIVATE opua_platform)
 target_compile_features(opua_platform_paths_tests PRIVATE cxx_std_17)
 add_test(NAME opua_platform_paths_tests COMMAND opua_platform_paths_tests)
 
+add_executable(opua_interpolation_load_control_tests
+    "${MKW_TEST_RUNTIME_DIR}/tests/interpolation_load_control_tests.cpp")
+target_include_directories(opua_interpolation_load_control_tests PRIVATE "${MKW_TEST_RUNTIME_DIR}/../third_party/aurora/lib")
+target_compile_features(opua_interpolation_load_control_tests PRIVATE cxx_std_20)
+add_test(NAME opua_interpolation_load_control_tests COMMAND opua_interpolation_load_control_tests)
+
 add_executable(opua_runtime_config_tests "${MKW_TEST_RUNTIME_DIR}/tests/runtime_config_tests.cpp")
 target_include_directories(opua_runtime_config_tests PRIVATE
     "${MKW_TEST_RUNTIME_DIR}/include"
@@ -139,7 +145,7 @@ if(TARGET gx_fifo_tests)
         "${MKW_TEST_RUNTIME_DIR}/tests/gx_direct_draw_tests.cpp"
         "${MKW_TEST_RUNTIME_DIR}/src/hle/gx/gx_fifo.cpp")
     target_include_directories(gx_fifo_tests PRIVATE
-        "${MKW_AURORA_DIR}/tests" "${MKW_TEST_RUNTIME_DIR}/include"
+        "${MKW_AURORA_DIR}/tests" "${MKW_TEST_RUNTIME_DIR}/include" "${MKW_TEST_RUNTIME_DIR}/src"
         "${MKW_TEST_RUNTIME_DIR}/third_party/toml11")
     target_compile_features(gx_fifo_tests PRIVATE cxx_std_20)
     set_target_properties(gx_fifo_tests PROPERTIES UNITY_BUILD OFF)
@@ -191,6 +197,7 @@ if(TARGET gx_fifo_tests)
         "${MKW_TEST_RUNTIME_DIR}/tests/guest_release_canonical.cpp")
     target_include_directories(opua_gx_dl_cache_tests PRIVATE
         "${MKW_TEST_RUNTIME_DIR}/include"
+        "${MKW_TEST_RUNTIME_DIR}/src"
         "${MKW_TEST_RUNTIME_DIR}/third_party/toml11"
         "${MKW_AURORA_DIR}/include")
     target_compile_features(opua_gx_dl_cache_tests PRIVATE cxx_std_20)

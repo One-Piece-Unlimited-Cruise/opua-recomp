@@ -92,7 +92,7 @@ boot (scheduler suspend, RTC counter) are answered on the spot.
 ## Requirements
 
 - One of:
-  - Windows 10 (1903 or newer) or 11, x64, with a GPU that supports Direct3D 12 or Vulkan
+  - Windows 10 (1903 or newer) or 11, x64, with a GPU that supports Vulkan, Direct3D 12 or Direct3D 11
   - Linux, x86_64 or aarch64, with a GPU that supports Vulkan or OpenGL
   - macOS 12 or later, Apple silicon (arm64) or Intel (x86_64), with Metal
 - Free disk space: about 20 GB for the setup (it checks before it starts: the extracted disc, the local build and a

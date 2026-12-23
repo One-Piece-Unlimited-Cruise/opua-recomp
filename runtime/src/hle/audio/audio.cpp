@@ -1,5 +1,6 @@
 #include "memory.h"
 #include "guest_interrupt_context.h"
+#include "hle/opua/hitch_watch.h"
 #include "hle_stubs.h"
 #include "ppc_runtime.h"
 #include "audio_backend.h"
@@ -16,6 +17,9 @@
 #include <string>
 #include <mutex>
 #include <vector>
+
+void OS_HLE_RestoreInterruptMirror(bool enabled) noexcept; // hle/os/os_interrupt.cpp
+constexpr uint32_t kOSCurrentContextAddrForAudio = 0x800000D4u; // OS_CURRENT_CONTEXT (os_internal.h)
 
 namespace {
 constexpr uint32_t kDefaultSampleRate = 32000u;
@@ -467,9 +471,33 @@ void Audio_HLE_Tick(CpuContext* ctx, uint32_t deltaMicros)
                     ReportAudioProblem("Audio", "AI DMA callback not registered; skipping");
                 }
             } else {
+                // The AI DMA interrupt: the handler runs with interrupts off, and its return (rfi) restores the
+                // interrupted thread's state, whatever the callback did with OSEnableInterrupts / OSDisableInterrupts:
+                // both the runtime's flag and the current context's interrupt bit (+0x1A2 bit 2, which those calls
+                // rewrite and the scheduler reads).
+                const bool interruptsBefore = OS_HLE_InterruptsEnabled();
+                uint32_t contextBefore = 0;
+                uint16_t modeFlagsBefore = 0;
+                const bool haveModeFlags = Memory::TryRead32(kOSCurrentContextAddrForAudio, contextBefore) &&
+                                           contextBefore != 0 &&
+                                           MemoryInline::TryReadGuestScalar(contextBefore + 0x1A2u, modeFlagsBefore);
+                const auto restoreInterruptedState = [&] {
+                    OS_HLE_RestoreInterruptMirror(interruptsBefore);
+                    if (haveModeFlags) {
+                        MemoryInline::TryWriteGuestScalar(contextBefore + 0x1A2u, modeFlagsBefore);
+                    }
+                };
+                OS_HLE_RestoreInterruptMirror(false);
                 Memory::TryWrite32(kAICallbackBusyAddr, 1);
-                InvokeIndirectCpu(callback, cpu);
+                try {
+                    InvokeIndirectCpu(callback, cpu);
+                } catch (...) {
+                    Memory::TryWrite32(kAICallbackBusyAddr, 0);
+                    restoreInterruptedState();
+                    throw;
+                }
                 Memory::TryWrite32(kAICallbackBusyAddr, 0);
+                restoreInterruptedState();
                 AxDspHle::ServiceDeferredCallbacks();
             }
         }
@@ -520,6 +548,7 @@ int64_t ConsumeAudioPollDeltaMicros()
     const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(now - lastPoll);
     if (elapsed.count() < 0 || elapsed > kMaxPollDelta) {
         lastPoll = now;
+        if (elapsed > kMaxPollDelta) OpuaHitch::AddAudioLost((elapsed - kMaxPollDelta).count());
         return elapsed.count() < 0 ? 0 : kMaxPollDelta.count();
     }
     // Keep the sub-microsecond remainder for the next poll.

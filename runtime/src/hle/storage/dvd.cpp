@@ -1,3 +1,4 @@
+#include "hle/opua/hitch_watch.h"
 #include "hle/opua/milestones.h"
 #include "hle_stubs.h"
 #include "isa/big_endian.h"
@@ -686,6 +687,9 @@ static void ScanOverlayRoot(const RuntimeRiivolution::Overlay& overlay) {
     }
 }
 
+// For the runtime's own reads of disc files (music_attenuation.cpp): overlays apply; empty when the file is missing.
+fs::path DVD_HLE_HostPath(const char* dvdPath) { return ResolveDvdMappedHostPath(dvdPath, {}); }
+
 static fs::path ResolveDvdMappedHostPath(const std::string& dvdPath, const fs::path& fallbackHostPath) {
     const std::string normalized = NormalizePath(dvdPath);
     const auto it = g_pathToEntry.find(normalized);
@@ -994,6 +998,7 @@ extern "C" int32_t DVDReadPrio_8015E834(uint32_t fileInfoPtr, uint32_t bufferPtr
 
     std::vector<uint8_t> tempBuf;
     DvdReadContract::HostReadFailure failure;
+    const OpuaHitch::Scope hitch{OpuaHitch::Cost::DiscRead};
     if (!DvdReadContract::ReadExact(entry.hostPath, uOffset, fileBytes, tempBuf, failure)) {
         return DvdReadFatal(fileInfoPtr, HostPathText(entry.hostPath), offset, fileBytes,
                             DvdReadContract::Describe(failure));
@@ -1064,6 +1069,7 @@ extern "C" int32_t DVD__ReadAbsAsyncPrio_HLE_801628cc(uint32_t cmdBlockPtr,
         } else {
             std::vector<uint8_t> tempBuf;
             DvdReadContract::HostReadFailure failure;
+            const OpuaHitch::Scope hitch{OpuaHitch::Cost::DiscRead};
             if (!DvdReadContract::ReadExact(readInfo.entry->hostPath,
                                             readInfo.fileOffset,
                                             readInfo.readLength,
@@ -1195,6 +1201,7 @@ extern "C" int32_t DVDLowRead_80166330(uint32_t buffer, uint32_t length, uint32_
 
     std::vector<uint8_t> tempBuf;
     DvdReadContract::HostReadFailure failure;
+    const OpuaHitch::Scope hitch{OpuaHitch::Cost::DiscRead};
     if (!DvdReadContract::ReadExact(readInfo.entry->hostPath,
                                     readInfo.fileOffset,
                                     readInfo.readLength,

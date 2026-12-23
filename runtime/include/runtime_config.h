@@ -4,8 +4,11 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -18,6 +21,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 #include <toml.hpp>
@@ -149,7 +153,7 @@ inline bool IsSupportedGraphicsApi(std::string_view value) {
 #elif defined(__linux__)
     static constexpr std::array<std::string_view, 2> values{"auto", "vulkan"};
 #elif defined(_WIN32)
-    static constexpr std::array<std::string_view, 3> values{"auto", "d3d12", "vulkan"};
+    static constexpr std::array<std::string_view, 4> values{"auto", "d3d12", "d3d11", "vulkan"};
 #endif
     return std::find(values.begin(), values.end(), value) != values.end();
 }
@@ -600,8 +604,70 @@ inline bool WriteSettingFile(const std::filesystem::path& path, std::string_view
     return true;
 }
 
+// Settings are written on a thread of their own. Every write replaces the file and waits for the disk, often 50 ms and more
+// for the window's size and position after a resize; on the game thread that froze the game and cut the sound.
+// Never destroyed: the process may end while the thread waits.
+struct SettingWriter {
+    struct Item {
+        std::string section;
+        std::string key;
+        std::string value;
+    };
+    std::mutex mutex;
+    std::condition_variable changed;
+    std::deque<Item> items;
+    bool started = false;
+    bool writing = false;
+};
+
+inline SettingWriter& SettingQueue() {
+    static auto* writer = new SettingWriter;
+    return *writer;
+}
+
+// Waits until every setting changed so far is in the file. Called where the process ends.
+inline void FlushSettings() {
+    auto& writer = SettingQueue();
+    std::unique_lock lock{writer.mutex};
+    writer.changed.wait(lock, [&] { return writer.items.empty() && !writer.writing; });
+}
+
+// True once the change is queued.
 inline bool WriteSetting(std::string_view section, std::string_view key, std::string_view value) {
-    return WriteSettingFile(ResolveConfigPath(), section, key, value);
+    auto& writer = SettingQueue();
+    {
+        std::lock_guard lock{writer.mutex};
+        const auto same = std::find_if(writer.items.begin(), writer.items.end(), [&](const SettingWriter::Item& item) {
+            return item.section == section && item.key == key;
+        });
+        if (same != writer.items.end()) {
+            same->value = value;
+        } else {
+            writer.items.push_back({std::string(section), std::string(key), std::string(value)});
+        }
+        if (!writer.started) {
+            writer.started = true;
+            std::atexit([] { FlushSettings(); });
+            std::thread([&writer] {
+                std::unique_lock lock{writer.mutex};
+                for (;;) {
+                    writer.changed.wait(lock, [&] { return !writer.items.empty(); });
+                    const auto item = std::move(writer.items.front());
+                    writer.items.pop_front();
+                    writer.writing = true;
+                    lock.unlock();
+                    if (!WriteSettingFile(ResolveConfigPath(), item.section, item.key, item.value)) {
+                        std::cerr << "[runtime-config] Setting not saved: " << item.section << "." << item.key << std::endl;
+                    }
+                    lock.lock();
+                    writer.writing = false;
+                    writer.changed.notify_all();
+                }
+            }).detach();
+        }
+    }
+    writer.changed.notify_all();
+    return true;
 }
 
 inline std::string FormatString(std::string_view value) {
@@ -645,6 +711,15 @@ inline bool SetFrameInterpolationFps(uint32_t value) {
 inline bool SetMetalFxSpatialUpscaling(bool value) {
     Mutable().metalFxSpatialUpscaling = value;
     return WriteSetting("video", "metalfx_spatial_upscaling", value ? "true" : "false");
+}
+
+// Read at startup only: a change takes effect at the next start.
+inline bool SetGraphicsApi(std::string value) {
+    if (!IsSupportedGraphicsApi(value)) {
+        return false;
+    }
+    Mutable().graphicsApi = value;
+    return WriteSetting("video", "graphics_api", FormatString(value));
 }
 
 inline bool SetDisplayMode(std::string value) {
@@ -772,8 +847,8 @@ inline void MigrateLegacyForceAspect() {
         return;
     }
     const bool force = ForceAspectEnabled();
-    if ((!force || WriteSetting("video", "widescreen", "true")) &&
-        WriteSetting("video", "force_aspect", force ? "true" : "false")) {
+    if ((!force || WriteSettingFile(ResolveConfigPath(), "video", "widescreen", "true")) &&
+        WriteSettingFile(ResolveConfigPath(), "video", "force_aspect", force ? "true" : "false")) {
         Mutable().legacyForceAspect = false;
     }
 }

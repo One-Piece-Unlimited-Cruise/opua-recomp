@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <span>
 #include <string>
 #include <string_view>
@@ -870,10 +871,19 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
   if (!create_surface()) {
     return false;
   }
+  // Testing: OPUA_TEST_NO_BACKENDS=D3D12,Vulkan acts like a machine without these, to try the automatic fallback.
+  if (const char* missing = std::getenv("OPUA_TEST_NO_BACKENDS");
+      missing != nullptr && std::string_view{missing}.find(magic_enum::enum_name(backend)) != std::string_view::npos) {
+    Log.warn("{} is switched off by OPUA_TEST_NO_BACKENDS", magic_enum::enum_name(backend));
+    return false;
+  }
   {
+    // Testing: OPUA_TEST_ADAPTER=integrated asks for the slow GPU of a machine that has two.
+    const char* testAdapter = std::getenv("OPUA_TEST_ADAPTER");
+    const bool preferIntegrated = testAdapter != nullptr && std::string_view{testAdapter} == "integrated";
     const wgpu::RequestAdapterOptions options{
         .featureLevel = wgpu::FeatureLevel::Compatibility,
-        .powerPreference = wgpu::PowerPreference::HighPerformance,
+        .powerPreference = preferIntegrated ? wgpu::PowerPreference::LowPower : wgpu::PowerPreference::HighPerformance,
         .backendType = backend,
         .compatibleSurface = g_surface,
     };
@@ -993,8 +1003,13 @@ bool initialize(AuroraBackend auroraBackend, bool allowCpu) {
     g_dualSourceBlendingSupported = false;
     wgpu::SupportedFeatures supportedFeatures;
     g_adapter.GetFeatures(&supportedFeatures);
+    // Testing: OPUA_TEST_COMPAT=1 leaves the core features off, like an adapter that has only WebGPU compatibility mode.
+    const bool compatibilityOnly = std::getenv("OPUA_TEST_COMPAT") != nullptr;
     for (size_t i = 0; i < supportedFeatures.featureCount; ++i) {
       const auto feature = supportedFeatures.features[i];
+      if (compatibilityOnly && feature == wgpu::FeatureName::CoreFeaturesAndLimits) {
+        continue;
+      }
       if (feature == wgpu::FeatureName::CoreFeaturesAndLimits || feature == wgpu::FeatureName::TextureCompressionBC ||
           feature == wgpu::FeatureName::TextureCompressionASTC ||
           feature == wgpu::FeatureName::TextureComponentSwizzle || feature == wgpu::FeatureName::DualSourceBlending) {

@@ -1,1 +1,16 @@
 based on: https://github.com/patchzyy/aurora-wiicompiled @ 5ba1388584fa9dc78f16208c7a9ae10802e14b1c (MIT, fork of encounter/aurora)
+local changes (more in the shared recompilation notes):
+- lib/webgpu/gpu_cache.cpp: shader blobs are compressed and written (and the cache pruned) on one writer thread with its
+  own database connection. The pipeline workers used to do it under the cache lock, one disk flush after another, while
+  the render thread waited for the pipelines.
+- lib/gfx/pipeline_cache.cpp, include/aurora/aurora.h, cmake/aurora_gx.cmake: AuroraConfig::initialPipelines, a built-in
+  list of pipeline setups compiled in the background from the first start on; warmup runs on low-priority threads of its
+  own.
+- lib/gx/interpolation_load_control.hpp (new), lib/gx/frame_interpolation.*: inserted pictures are taken away after 6 late
+  frames in a second and tried again after a growing pause; no recording work while none are shown.
+- lib/aurora.cpp: a frame without a present schedule shows no inserted pictures.
+- include/aurora/gfx.h, lib/gfx/presentation.*, lib/gfx/frame.cpp: aurora_take_frame_waits (time waited for the GPU, the
+  render worker and the display).
+- lib/aurora.cpp: automatic backend order Vulkan, D3D12, D3D11 (upstream tries D3D12 first).
+- Test switches: OPUA_TEST_ADAPTER (webgpu/gpu.cpp), OPUA_TEST_REFRESH_HZ (window.cpp), OPUA_TEST_PICTURE_MS
+  (gfx/presentation.cpp), OPUA_TEST_NO_BACKENDS and OPUA_TEST_COMPAT (webgpu/gpu.cpp).

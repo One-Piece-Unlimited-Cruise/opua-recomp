@@ -66,6 +66,7 @@
 #include "system_bridge.h"
 #include "ppc_runtime.h"
 #include "aurora_events.h"
+#include "pipeline_seed.h"
 #include "wiimote_host.h"
 #include "discord_presence.h"
 #include "fiber_manager.h"
@@ -1389,6 +1390,9 @@ int RuntimeMain(int argc, char** argv) {
         const std::string auroraCachePath = RuntimeConfigFile::PathToUtf8(rendererCacheDirectory);
         auroraConfig.userPath = auroraUserPath.c_str();
         auroraConfig.cachePath = auroraCachePath.c_str();
+        const auto initialPipelines = InitialPipelines();
+        auroraConfig.initialPipelines = initialPipelines.data();
+        auroraConfig.initialPipelinesSize = static_cast<uint32_t>(initialPipelines.size());
         auroraConfig.logCallback = &RuntimeAuroraLogCallback;
         auroraConfig.logLevel = LOG_DEBUG;
         RuntimeConfigFile::MigrateLegacyForceAspect();
@@ -1416,7 +1420,7 @@ int RuntimeMain(int argc, char** argv) {
         ConfigureMkwDynamicAspect(configWidescreen, forceAspect,
                                   auroraConfig.windowWidth, auroraConfig.windowHeight);
         VISetFrameBufferScale(resolutionMultiplier);
-        // One table for both directions. RuntimeConfigFile::IsSupportedGraphicsApi
+        // One table for both directions. RuntimeConfigFile::IsSupportedGraphicsApi (and the F10 page's list)
         // whitelists exactly these config names, so an unrecognised value has
         // already been rejected (and reported) at parse time.
         struct GraphicsBackendEntry {
@@ -1433,8 +1437,8 @@ int RuntimeMain(int argc, char** argv) {
             {"auto", BACKEND_AUTO}, {"vulkan", BACKEND_VULKAN},
         }};
 #elif defined(_WIN32)
-        static constexpr std::array<GraphicsBackendEntry, 3> kGraphicsBackends{{
-            {"auto", BACKEND_AUTO}, {"d3d12", BACKEND_D3D12}, {"vulkan", BACKEND_VULKAN},
+        static constexpr std::array<GraphicsBackendEntry, 4> kGraphicsBackends{{
+            {"auto", BACKEND_AUTO}, {"d3d12", BACKEND_D3D12}, {"d3d11", BACKEND_D3D11}, {"vulkan", BACKEND_VULKAN},
         }};
 
 #endif

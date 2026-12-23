@@ -66,7 +66,8 @@ internal static class UninstallService
         {
             try
             {
-                if (Directory.Exists(installDirectory)) Directory.Delete(installDirectory, recursive: true);
+                if (Directory.Exists(installDirectory))
+                    DeleteInstallation(installDirectory, configPath is null ? null : Path.GetDirectoryName(configPath), nandRoot);
                 lastError = null;
                 break;
             }
@@ -92,6 +93,14 @@ internal static class UninstallService
                                   " and your saves in " + (nandRoot ?? "the NAND folder") + ".");
         return 0;
     }
+
+    /// <summary>
+    /// Deletes <paramref name="installDirectory"/>, except the runtime's user-data directory and the NAND with the saves
+    /// when the user chose an installation folder that contains them: those subtrees and the folders on the way to them
+    /// stay, everything else goes. Without that overlap this is a plain recursive delete.
+    /// </summary>
+    internal static void DeleteInstallation(string installDirectory, string? userDataDirectory, string? nandRoot) =>
+        FileSystemUtilities.DeleteDirectoryExcept(installDirectory, userDataDirectory, nandRoot);
 
     private static void TryCleanup(string description, bool quiet, Action cleanup)
     {

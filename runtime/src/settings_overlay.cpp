@@ -506,6 +506,47 @@ void DrawAudioSettings() {
     }
 }
 
+// The [video] graphics_api values of this platform (RuntimeConfigFile::IsSupportedGraphicsApi) with their names.
+struct GraphicsApiChoice {
+    const char* configName;
+    const char* label;
+};
+constexpr GraphicsApiChoice kGraphicsApiChoices[] = {
+    {"auto", "Automatic"},
+#if defined(_WIN32)
+    {"d3d12", "Direct3D 12"},
+    {"d3d11", "Direct3D 11"},
+    {"vulkan", "Vulkan"},
+#elif defined(__APPLE__)
+    {"metal", "Metal"},
+#else
+    {"vulkan", "Vulkan"},
+#endif
+};
+
+void DrawGraphicsApiSetting() {
+    const std::string configured = RuntimeConfigFile::GraphicsApi("auto");
+    const char* currentLabel = kGraphicsApiChoices[0].label;
+    for (const auto& choice : kGraphicsApiChoices) {
+        if (configured == choice.configName) {
+            currentLabel = choice.label;
+        }
+    }
+    if (ImGui::BeginCombo("Graphics API (restart required)", currentLabel)) {
+        for (const auto& choice : kGraphicsApiChoices) {
+            const bool selected = configured == choice.configName;
+            if (ImGui::Selectable(choice.label, selected)) {
+                RuntimeConfigFile::SetGraphicsApi(choice.configName);
+            }
+            if (selected) {
+                ImGui::SetItemDefaultFocus();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::TextDisabled("In use: %s", GraphicsApiDisplayName());
+}
+
 void DrawGraphicsSettings() {
     g_displayMode = static_cast<int>(aurora_get_display_mode());
     if (ImGui::BeginCombo("Aspect ratio (restart required)", g_widescreen ? "16:9" : "4:3")) {
@@ -551,7 +592,7 @@ void DrawGraphicsSettings() {
     const char* currentFrameInterpolationMode =
         kFrameInterpolationModes[static_cast<size_t>(g_frameInterpolationMode)];
     bool frameInterpolationModeChanged = false;
-    if (ImGui::BeginCombo("Race frame interpolation (experimental)", currentFrameInterpolationMode)) {
+    if (ImGui::BeginCombo("Frame interpolation (experimental)", currentFrameInterpolationMode)) {
         for (int mode = 0; mode < static_cast<int>(kFrameInterpolationModes.size()); ++mode) {
             const bool selected = g_frameInterpolationMode == mode;
             if (ImGui::Selectable(kFrameInterpolationModes[static_cast<size_t>(mode)], selected)) {
@@ -626,7 +667,7 @@ void DrawGraphicsSettings() {
         RuntimeConfigFile::SetShowFps(g_showFps);
     }
     ImGui::Separator();
-    ImGui::Text("Graphics API: %s", GraphicsApiDisplayName());
+    DrawGraphicsApiSetting();
 }
 
 void DrawFpsOverlay() {

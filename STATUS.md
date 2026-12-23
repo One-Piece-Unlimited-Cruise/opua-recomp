@@ -3,6 +3,25 @@
 The hand-off between sessions. Read this first; update it last. One iteration of the loop is described in
 [LOOP.md](LOOP.md). Measured numbers live in the metrics block below (rewritten by `node programs/Recomp/tools/status.mjs`).
 
+**Ported from the One Piece Grand Adventure recompilation (2026-12-23).**
+- Shaders: Dawn's cache is written by one thread of its own, warmup runs on low-priority threads, and a built-in list of 494 shader
+  setups (`runtime/src/initial_pipelines.bin`) is compiled from the first start on. Extend it with played caches:
+  `node tools/make-pipeline-seed.mjs <pipeline_cache.db> ...`.
+- Frame interpolation takes extra pictures away after 6 late frames in a second. Two frames in one retrace no longer push every later
+  present time a period on.
+- Settings are written on a thread of their own and flushed at exit (`RuntimeConfigFile::FlushSettings`).
+- Graphics API: Automatic tries Vulkan, Direct3D 12, Direct3D 11; F10 > Graphics chooses one for the next start.
+- The Music / Sound Effects / UI / Voices sliders work: `music_attenuation.cpp` scales the volume of the game's nw4r sound players,
+  sorted by their names in the BRSAR on the disc; addresses and layouts per release in `hle/opua/sound_players.h`. Movies follow
+  Master only. Muting the music while other media plays is still not ported.
+- The AI DMA callback runs like an interrupt handler (interrupts off, the interrupted thread's state restored).
+- Freeze log: `[opua] hitch` for every present over 100 ms (`hle/opua/hitch_watch.cpp`, `OPUA_HLE_HITCH=0` turns it off,
+  `OPUA_TEST_HITCH=<ms>` makes one).
+- Uninstall keeps the settings and the NAND when they lie inside the install folder.
+- New here: files the game writes to the NAND's `/tmp` are not forced onto the disk until `NANDMove` takes them out of it, and
+  `tools/release-port.mjs` reads `address_overrides.tsv` with Windows line endings (it silently ignored every row).
+- Not ported yet: OPGA's controls page, button icons and controller files.
+
 **SDK behaviour checked against this game's code (2026-12-23).** `OSCreateThread` fills the FP registers of a new thread with -1
 (0x100 bytes each, both releases), not 0. Not needed here: async safe-open flag 5 (this SDK stores only 3 / 4), a TV format seed
 (both releases are NTSC, the default), `VIGetScanMode` and `NANDMove` (not linked).

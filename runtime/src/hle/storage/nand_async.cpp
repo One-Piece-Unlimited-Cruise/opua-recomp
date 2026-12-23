@@ -229,6 +229,23 @@ bool IsHostPathOpen(const std::filesystem::path& hostPath) {
     return false;
 }
 
+bool IsUnflushedTemporary(const std::filesystem::path& hostPath) {
+    return hostPath.parent_path() == GetNandBasePath() / "tmp";
+}
+
+bool FlushClosedFileToDisk(const std::filesystem::path& hostPath) {
+#ifdef _WIN32
+    FILE* file = _wfopen(hostPath.c_str(), L"r+b");
+#else
+    FILE* file = std::fopen(hostPath.c_str(), "r+b");
+#endif
+    if (!file) {
+        return false;
+    }
+    const bool flushed = FlushFileToDisk(file);
+    return std::fclose(file) == 0 && flushed;
+}
+
 // Retire a handle: flush writable handles all the way to disk and, when the handle is a
 // shadow, atomically publish it over its commit target. On any failure the shadow is
 // dropped and the original is left exactly as it was, and the error is returned so the
@@ -260,8 +277,11 @@ int32_t CommitAndCloseFd(const char* who, int32_t fd, bool missingFdIsError) {
     const bool writable = needsCommit || mode >= 2;
 
     // Only writable handles get the fsync: _commit/FlushFileBuffers fails on a handle that
-    // was opened read-only.
-    const bool flushed = writable ? FlushFileToDisk(file) : true;
+    // was opened read-only. Files in /tmp do not need it: /tmp is emptied at every boot, and a game that copies
+    // packs there froze 0.1-0.3 s per file while the disk was busy with the shader cache. NANDMove flushes a file
+    // that leaves /tmp.
+    const bool temporary = !needsCommit && IsUnflushedTemporary(tempPath);
+    const bool flushed = !writable || (temporary ? !file || std::fflush(file) == 0 : FlushFileToDisk(file));
     if (file) {
         std::fclose(file);
     }

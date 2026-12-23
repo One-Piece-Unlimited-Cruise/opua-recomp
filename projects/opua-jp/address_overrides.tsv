@@ -29,3 +29,4 @@
 803DFFC0	803D1580	gxData: __GXData pointer 80440DE8 (NTSC-U 8044E3E0) holds it
 8044A2A4	8043CD20	the row BuildRows focuses: lwz r0,-0x66C0(r13) at 800DC1B0 (NTSC-U -0x679C(r13) at 800E0E0C)
 8044CC84	8043F658	pause row pitch 40.0: lfs f29,-0x67A8(r2) at 800DC178 (NTSC-U -0x66FC(r2))
+803ADD94	803A3544	SoundArchivePlayer of opa.brsar: RIPEAF 80044E54 `addi r3,r31,0x7BC` (r31 = 803AD5D8, archive +0x5D4), RIPJAF 80043B5C `addi r3,r29,0x76C` (r29 = 803A2DD8, archive +0x5D4); first argument of SoundArchivePlayer::Setup 80320EC0 / 803187F8

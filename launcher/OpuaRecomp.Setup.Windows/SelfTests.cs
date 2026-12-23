@@ -68,6 +68,7 @@ internal static class SelfTests
         Test("Build progress step ids", TestBuildProgressSteps, failures);
         Test("Product icon from the save banner", TestProductIcon, failures);
         Test("SYSCONF seeding", TestSysconfSeed, failures);
+        Test("Uninstall keeps user data", TestUninstallKeepsUserData, failures);
         Test("Product names match the runtime", TestProductNames, failures);
         foreach (var failure in failures) Console.Error.WriteLine("FAILED " + failure);
         Console.Out.WriteLine(failures.Count == 0
@@ -1930,6 +1931,43 @@ internal static class SelfTests
     /// The SYSCONF lands where the runtime opens its NAND, every run replaces the one there (from a file or a Dolphin
     /// folder), a NAND without one gets the release's default, and anything that is not a SYSCONF is refused.
     /// </summary>
+    /// <summary>Uninstall removes the installation folder, but never the settings or the saves inside it.</summary>
+    private static void TestUninstallKeepsUserData()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "uninstall-test-" + Guid.NewGuid().ToString("N"));
+        var install = Path.Combine(root, "Install");
+        string Write(params string[] parts)
+        {
+            var file = Path.Combine([root, .. parts]);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, "x");
+            return file;
+        }
+        try
+        {
+            // Apart: the installation folder goes whole, the user data beside it stays.
+            Write("Install", "game", "a.bin");
+            var save = Write("UserData", "NAND", "save.bin");
+            UninstallService.DeleteInstallation(install, Path.Combine(root, "UserData"), Path.Combine(root, "UserData", "NAND"));
+            if (Directory.Exists(install) || !File.Exists(save))
+                throw new Exception("An ordinary uninstall did not remove exactly the installation folder.");
+
+            // Overlap: user data and a NAND the user moved lie inside the installation folder.
+            var config = Write("Install", "data", "UserData", "Config.toml");
+            var moved = Write("Install", "saves", "MyNand", "save.bin");
+            var installed = new[] { Write("Install", "setup.exe"), Write("Install", "game", "a.bin"),
+                Write("Install", "data", "sibling.txt"), Write("Install", "saves", "sibling.txt") };
+            UninstallService.DeleteInstallation(install, Path.Combine(install, "data", "UserData"),
+                Path.Combine(install, "saves", "MyNand"));
+            if (!File.Exists(config) || !File.Exists(moved) || installed.Any(File.Exists))
+                throw new Exception("An uninstall over the user data removed it or kept installed files.");
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
+
     private static void TestSysconfSeed()
     {
         var root = Path.Combine(Path.GetTempPath(), "opua-sysconf-" + Guid.NewGuid().ToString("N"));

@@ -10,6 +10,7 @@ extern "C" void DVD_HLE_DrainCompletions();
 #include "fiber_manager.h"
 #include "platform/host_platform.h"
 #include "runtime_log.h"
+#include "hle/opua/hitch_watch.h"
 #include "perf_stats.h"
 
 #include <dolphin/vi.h>
@@ -558,25 +559,27 @@ void VI_HLE_PresentFrame(bool presentedXfb, bool paceToRetrace) {
         const uint32_t retracesElapsed = retraceCount - s_lastPacedRetraceCount;
         paceThisFrame = retracesElapsed == 0;
         s_lastPacedRetraceCount = retraceCount;
+        // Two frames sealed within one retrace period: the second has no period of its own to spread inserted pictures
+        // over. Moving it (and so every later frame) one period on kept a frame slot busy past the next retrace for
+        // good. So this frame goes out at once, without them.
+        const bool sharesRetrace = s_lastPresentAnchorNanos != 0 && baseNanos + intervalNanos <= s_lastPresentAnchorNanos;
         // aurora_report_producer_paced needs a different signal than the pace-wait above: the guest
         // self-paces via VIWaitForRetrace, so one retrace per produced frame is the healthy locked-60
         // cadence, and zero only happens when production outruns VI. "Kept up" means <=1 retrace
         // elapsed; 2+ means a boundary was missed, so Aurora seals that frame without its interpolated
-        // slots (a windowed backstop lowers the slot target only under sustained overload).
+        // slots (and takes slots away for longer when more than a few frames per second are late).
         aurora_report_producer_paced(retracesElapsed <= 1);
         // Stamp the sealed frame's presentation schedule so Aurora paces interpolated slots against
         // this same VI timeline. Anchor to the NEXT retrace boundary, not the period just produced,
         // since slots anchored to the current period would already be expired by seal time. Encoding
         // overruns are corrected by sliding the whole slot group forward onto a later boundary of this
-        // same grid, so this stays the single cadence authority. Anchors must also be strictly
-        // monotonic: two frames sealed before lastRetrace advances would collide on one boundary and
-        // burst-present, so a colliding anchor steps onto the next grid point instead of repeating it.
-        uint64_t anchorNanos = baseNanos + intervalNanos;
-        if (s_lastPresentAnchorNanos != 0 && anchorNanos <= s_lastPresentAnchorNanos) {
-            anchorNanos = s_lastPresentAnchorNanos + intervalNanos;
+        // same grid, so this stays the single cadence authority.
+        if (sharesRetrace) {
+            aurora_set_present_schedule(0, 0);
+        } else {
+            s_lastPresentAnchorNanos = baseNanos + intervalNanos;
+            aurora_set_present_schedule(s_lastPresentAnchorNanos, intervalNanos);
         }
-        s_lastPresentAnchorNanos = anchorNanos;
-        aurora_set_present_schedule(anchorNanos, intervalNanos);
     } else {
         // Retrace-context presents (VI black, boot) have no display period of
         // their own to subdivide; present as soon as the frame is ready. The
@@ -599,6 +602,7 @@ void VI_HLE_PresentFrame(bool presentedXfb, bool paceToRetrace) {
     }
     settings_overlay::AdvancePresentedFrame();
     PerfStats::OnFramePresented();
+    OpuaHitch::OnFramePresented();
     g_auroraFrameActive.store(false, std::memory_order_release);
     g_auroraFrameHadWork.store(false, std::memory_order_release);
     if (presentedXfb) {

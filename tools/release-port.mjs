@@ -67,7 +67,7 @@ function loadDol(file) {
   return { read, isText, secs, bss, end: bss.addr + bss.size };
 }
 function loadFuncs(file, dol) {
-  const starts = [...new Set(fs.readFileSync(file, 'utf8').split('\n').map(l => l.trim().split(/\s+/)[0]).filter(Boolean)
+  const starts = [...new Set(fs.readFileSync(file, 'utf8').split(/\r?\n/).map(l => l.trim().split(/\s+/)[0]).filter(Boolean)
     .map(a => parseInt(a, 16)).filter(a => dol.isText(a)))].sort((x, y) => x - y);
   const funcs = [];
   for (let i = 0; i < starts.length; i++) {
@@ -129,12 +129,12 @@ for (const [h, a] of gP) { const b = gR.get(h); if (b && a.length === b.length &
 
 // SDK names: canonical MAP.txt names vs the release's unique Dolphin signature names.
 const palNames = new Map(); // name -> [addr]
-for (const line of fs.readFileSync(path.join(pdir(canonicalId), 'MAP.txt'), 'utf8').split('\n')) {
+for (const line of fs.readFileSync(path.join(pdir(canonicalId), 'MAP.txt'), 'utf8').split(/\r?\n/)) {
   const m = line.match(/^([0-9a-fA-F]{8}) ([A-Za-z_][A-Za-z0-9_]*)$/); if (!m || /^(addr|FUN_|LAB_|thunk_)/.test(m[2])) continue;
   const a = parseInt(m[1], 16); (palNames.get(m[2]) ?? palNames.set(m[2], []).get(m[2])).push(a);
 }
 const relNames = new Map();
-for (const line of fs.readFileSync(path.join(pdir(releaseId), 'dsy_matches.txt'), 'utf8').split('\n')) {
+for (const line of fs.readFileSync(path.join(pdir(releaseId), 'dsy_matches.txt'), 'utf8').split(/\r?\n/)) {
   // "ADDR Name<TAB>lib.a Obj.o ; ghidra=..."; ambiguous matches list alternatives with '|' and are skipped
   const m = line.match(/^([0-9a-fA-F]{8}) ([A-Za-z_][A-Za-z0-9_]*)(?:\s|;|$)/); if (!m || line.split(';')[0].includes('|') || line.includes('(entry of')) continue;
   const a = parseInt(m[1], 16); (relNames.get(m[2]) ?? relNames.set(m[2], []).get(m[2])).push(a);
@@ -341,7 +341,7 @@ for (const file of walk(runtimeRoot)) {
   for (const re of patterns) for (const m of text.matchAll(re)) addSite(parseInt(m[1], 16), rel);
 }
 // project tables the release needs too
-const readRows = file => fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n') : [];
+const readRows = file => fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split(/\r?\n/) : [];
 const sdkRows = readRows(path.join(pdir(canonicalId), 'sdk_names.tsv'));
 const nativeRows = readRows(path.join(pdir(canonicalId), 'native_entries.tsv'));
 for (const line of [...sdkRows, ...nativeRows]) { const m = line.match(/^([0-9a-fA-F]{8})\t/); if (m) addSite(parseInt(m[1], 16), `projects/${canonicalId}/${line === sdkRows.find(l => l === line) ? 'sdk_names.tsv' : 'native_entries.tsv'}`); }

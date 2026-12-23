@@ -191,6 +191,9 @@ std::filesystem::path SafeTempPathFor(const std::filesystem::path& hostPath);
 bool DiscardStaleSafeTemp(const std::filesystem::path& tempPath);
 bool IsHostPathOpen(const std::filesystem::path& hostPath);
 int32_t CommitAndCloseFd(const char* who, int32_t fd, bool missingFdIsError);
+// A closed file directly in /tmp, whose data CommitAndCloseFd left to the system.
+bool IsUnflushedTemporary(const std::filesystem::path& hostPath);
+bool FlushClosedFileToDisk(const std::filesystem::path& hostPath);
 
 // Synchronous NAND library entry points (defined in nand_api.cpp); the async
 // wrappers in nand_async.cpp forward to them.

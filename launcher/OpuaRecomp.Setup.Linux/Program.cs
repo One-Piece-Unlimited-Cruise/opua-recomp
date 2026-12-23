@@ -193,7 +193,9 @@ internal static class Program
         if (state?.Game is { } record)
         {
             if (Directory.Exists(record.InstallDirectory))
-                Directory.Delete(record.InstallDirectory, recursive: true);
+                // Keeps the runtime's user data (Config.toml, the NAND with the saves) if it sits inside the install folder.
+                FileSystemUtilities.DeleteDirectoryExcept(record.InstallDirectory, UserDataDirectory,
+                    SysconfSeed.ResolveNandRoot(null));
             Console.WriteLine($"Removed the game from {record.InstallDirectory}");
             if (!string.IsNullOrEmpty(state.Workspace))
             {

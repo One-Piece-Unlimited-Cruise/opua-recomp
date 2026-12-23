@@ -99,6 +99,30 @@ public static class FileSystemUtilities
     public static string NormalizePath(string path) =>
         Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
 
+    /// <summary>Deletes <paramref name="directory"/> recursively, except the subtrees <paramref name="keep"/> that exist
+    /// inside it (the runtime's user data - Config.toml and the NAND with the saves - in an install folder that holds
+    /// them). Reparse points are removed as links, never followed.</summary>
+    public static void DeleteDirectoryExcept(string directory, params string?[] keep)
+    {
+        var kept = keep.Where(path => path is not null && Directory.Exists(path) && PathContains(directory, path)).ToArray();
+        if (kept.Length == 0)
+        {
+            Directory.Delete(directory, recursive: true);
+            return;
+        }
+        if (kept.Any(path => PathsEqual(directory, path!))) return;
+        foreach (var entry in Directory.EnumerateFileSystemEntries(directory).ToList())
+        {
+            var attributes = File.GetAttributes(entry);
+            if (!attributes.HasFlag(FileAttributes.Directory))
+                File.Delete(entry);
+            else if (!attributes.HasFlag(FileAttributes.ReparsePoint))
+                DeleteDirectoryExcept(entry, kept);
+            else
+                Directory.Delete(entry, recursive: true); // a link: only the link goes
+        }
+    }
+
     /// <summary>Whether two paths name the same location, after normalization.</summary>
     public static bool PathsEqual(string left, string right) =>
         NormalizePath(left).Equals(NormalizePath(right), StringComparison.OrdinalIgnoreCase);

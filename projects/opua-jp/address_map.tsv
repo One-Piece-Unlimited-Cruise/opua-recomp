@@ -13749,6 +13749,7 @@
 803ADAE4	803A32E4	data	1/1 votes
 803ADB70	803A3370	data	5/5 votes
 803ADB94	803A3394	data	1/1 votes
+803ADD94	803A3544	override	SoundArchivePlayer of opa.brsar: RIPEAF 80044E54 `addi r3,r31,0x7BC` (r31 = 803AD5D8, archive +0x5D4), RIPJAF 80043B5C `addi r3,r29,0x76C` (r29 = 803A2DD8, archive +0x5D4); first argument of SoundArchivePlayer::Setup 80320EC0 / 803187F8
 803AE290	803A3670	data	2/2 votes
 803AE2B0	803A3690	data	2/2 votes
 803AE2F0	803A36D0	data	2/2 votes

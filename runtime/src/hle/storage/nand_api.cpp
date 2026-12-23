@@ -430,6 +430,14 @@ extern "C" int32_t NANDMove_HLE(uint32_t srcPathPtr, uint32_t dstPathPtr) {
         return NAND_RESULT_EXISTS;
     }
 
+    // A file that leaves /tmp becomes a kept one (Lost in Shadow's save banner): its data must be on the disk before
+    // the rename replaces the old file, or a power cut could leave an empty one.
+    if (IsUnflushedTemporary(srcHost) && !IsDirectory(srcHost) && !FlushClosedFileToDisk(srcHost)) {
+        LogNandError("NANDMove", "could not flush '%s', leaving '%s' untouched", HostPathText(srcHost).c_str(),
+                     HostPathText(dstHost).c_str());
+        return NAND_RESULT_UNKNOWN;
+    }
+
     std::error_code ec;
     std::filesystem::rename(srcHost, dstHost, ec);
     if (!ec) {
@@ -491,6 +499,12 @@ extern "C" int32_t NANDMove_HLE(uint32_t srcPathPtr, uint32_t dstPathPtr) {
 
         if (copyEc) {
             LogNandError("NANDMove", "cross-mount copy failed: %s", copyEc.message().c_str());
+            cleanupScratch();
+            return NAND_RESULT_UNKNOWN;
+        }
+        // The copy has to be on the disk before it takes the kept file's place and the source goes.
+        if (!sourceIsDirectory && !FlushClosedFileToDisk(tempHost)) {
+            LogNandError("NANDMove", "could not flush the cross-mount copy '%s'", HostPathText(tempHost).c_str());
             cleanupScratch();
             return NAND_RESULT_UNKNOWN;
         }
