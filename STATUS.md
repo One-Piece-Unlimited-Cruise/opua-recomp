@@ -3,6 +3,16 @@
 The hand-off between sessions. Read this first; update it last. One iteration of the loop is described in
 [LOOP.md](LOOP.md). Measured numbers live in the metrics block below (rewritten by `node programs/Recomp/tools/status.mjs`).
 
+**Fixes and tools shared between the recompilations (2026-12-23).** Async DVD reads complete on a later drain (`DVD_HLE_DrainCompletions`: every VI retrace, `DVDGetDriveStatus`,
+  `DVDGetCommandBlockStatus`; `DVDCancel` / `DVDCancelAsync` answer a queued read with -3), so the read's block stays BUSY after the call
+  as on the console (`hle/opua/dvd_opua.cpp`). aurora joins vertically adjacent texture copies of one frame (stitched EFB copies).
+  The fatal-error dialog names the run's log folder.
+- `tools/build-function-map.mjs` is now one file for all Wii recompilations: finds `stwu` prologues (the old signed compare
+  never matched), recognises switch tables by their dispatch code, tells vtables from switch tables, adds runs of `li; b`
+  thunks and reads CRLF inputs. RIPEAF went from 15,270 to 14,194 starts: 1,076 case labels are no longer functions, among them the
+  bindings `VIInit_caseD_0` and `GXInitTexObj_caseD_0`, which are unbound now (their callers are HLE).
+- New: `run.ps1 -FreshSave` / `-ShotOnRequest` with `SHOT=<name>` in `OPUA_INPUT_SCRIPT`.
+
 **Release 1.2.0 (2026-12-22, tag `v1.2.0`).** Japanese release and own disc reader. Ported from the Unlimited
 Cruise recompilations' 1.2.0:
 - `projects/opua-jp/` translates NTSC-J `RIPJAF` (older SDK, IOS17). The runtime names guest addresses by their RIPEAF

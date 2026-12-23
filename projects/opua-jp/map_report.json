@@ -13,19 +13,21 @@
       "803418c0"
     ]
   ],
-  "starts": 15238,
-  "thunkRunSeeds": 182,
-  "named": 1654,
+  "starts": 14175,
+  "thunkRunSeeds": 0,
+  "named": 1655,
   "bySrc": {
     "pattern": 72,
     "fixed": 5,
-    "manual": 372,
+    "manual": 373,
     "dsy": 1205
   },
   "sdkNamed": 1205,
   "sdkAmbiguousNames": 47,
-  "dataPointerSeeds": 2948,
-  "codeConstantSeeds": 327,
+  "dataPointerSeeds": 2058,
+  "codeConstantSeeds": 336,
+  "switchTableWords": 4595,
+  "excluded": [],
   "families": {
     "_save_fpr_": "801a237c",
     "_rest_fpr_": "801a23c8",

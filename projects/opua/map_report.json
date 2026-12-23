@@ -13,8 +13,8 @@
       "8034a120"
     ]
   ],
-  "starts": 15270,
-  "thunkRunSeeds": 190,
+  "starts": 14194,
+  "thunkRunSeeds": 0,
   "named": 1755,
   "bySrc": {
     "pattern": 72,
@@ -25,8 +25,10 @@
   },
   "sdkNamed": 1197,
   "sdkAmbiguousNames": 47,
-  "dataPointerSeeds": 3089,
-  "codeConstantSeeds": 355,
+  "dataPointerSeeds": 2194,
+  "codeConstantSeeds": 364,
+  "switchTableWords": 4649,
+  "excluded": [],
   "families": {
     "_save_fpr_": "801a9650",
     "_rest_fpr_": "801a969c",

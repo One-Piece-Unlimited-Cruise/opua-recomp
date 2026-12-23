@@ -11,6 +11,8 @@ param(
     [string] $ShotAt = '',   # extra captures at these seconds, e.g. '10,14.5,20' -> build/logs/run_<sec>.png
     [string] $Exe = '',
     [string] $ConfigExtra = '',  # TOML appended to the generated Config.toml, e.g. "[game]`nmouse_camera = false"
+    [switch] $FreshSave,         # delete the game's save in the portable NAND before the run
+    [switch] $ShotOnRequest,     # capture build/logs/run_<name>.png when OPUA_INPUT_SCRIPT fires SHOT=<name>
     [string] $Project = 'opua'    # the release the executable was translated for (its disc is served)
 )
 $ErrorActionPreference = 'Stop'
@@ -31,6 +33,13 @@ if ($running) { Write-Error "$exeName is already running (pid $($running.Id -joi
 
 $userData = Join-Path $native 'UserData'
 New-Item -ItemType Directory -Force $userData, (Join-Path $userData 'nand') | Out-Null
+if ($FreshSave) {
+    # the title id's low word is the game code of the release (e.g. ROUP)
+    $gameId = (Select-String -Path (Join-Path $root "projects/$Project/recomp.yml") -Pattern '^\s+game_id:\s*(\S{4})' | Select-Object -First 1).Matches[0].Groups[1].Value
+    $titleLow = -join ([Text.Encoding]::ASCII.GetBytes($gameId) | ForEach-Object { $_.ToString('x2') })
+    $save = Join-Path $userData "nand/title/00010000/$titleLow"
+    if (Test-Path $save) { Remove-Item -Recurse -Force $save; Write-Host "[opua-run] removed the game's save ($save)" }
+}
 Set-Content -Encoding ascii (Join-Path $native 'portable.txt') 'One Piece: Recompiled Adventure portable root (tools/run.ps1)'
 # OPUA's SC library runs translated and reads /shared2/sys/SYSCONF during OSInit (SCInit 802bca5c). Boot also works
 # without it (SCCheckStatus is HLE'd; checked 2026-11-23). Seed it from OPUA_SYSCONF or the local
@@ -72,6 +81,12 @@ $sw = [Diagnostics.Stopwatch]::StartNew()
 $startArgs = @{ FilePath = $Exe; WorkingDirectory = $native; PassThru = $true; NoNewWindow = $true
     RedirectStandardOutput = $out; RedirectStandardError = $err }
 if ($runArgs.Count) { $startArgs.ArgumentList = $runArgs }   # Windows PowerShell rejects an empty -ArgumentList
+$shotDir = Join-Path $logs 'shotreq'
+if ($ShotOnRequest) {
+    New-Item -ItemType Directory -Force $shotDir | Out-Null
+    Get-ChildItem $shotDir -File | Remove-Item -ErrorAction SilentlyContinue
+    $env:OPUA_SHOT_DIR = $shotDir
+}
 $p = Start-Process @startArgs
 $shotPath = Join-Path $logs 'run.png'
 function Save-Shot([string] $path) {
@@ -101,7 +116,18 @@ public static class OpuaShot {
     $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
     Write-Host "[opua-run] screenshot $path"
 }
-if ($ShotAt) {
+if ($ShotOnRequest) {
+    Get-ChildItem $logs -Filter 'run_*.png' | Remove-Item -ErrorAction SilentlyContinue
+    while (-not $p.HasExited -and $sw.Elapsed.TotalSeconds -lt $Seconds) {
+        foreach ($req in @(Get-ChildItem $shotDir -File -ErrorAction SilentlyContinue)) {
+            Save-Shot (Join-Path $logs "run_$($req.Name).png")
+            Remove-Item $req.FullName -ErrorAction SilentlyContinue
+        }
+        Start-Sleep -Milliseconds 100
+    }
+}
+if ($ShotAt -and $ShotOnRequest) { Write-Warning '-ShotAt is ignored with -ShotOnRequest: use SHOT=<name> events' }
+elseif ($ShotAt) {
     Get-ChildItem $logs -Filter 'run_*.png' | Remove-Item -ErrorAction SilentlyContinue
     $inv = [Globalization.CultureInfo]::InvariantCulture
     foreach ($t in ($ShotAt -split ',' | ForEach-Object { [double]::Parse($_.Trim(), $inv) } | Sort-Object)) {

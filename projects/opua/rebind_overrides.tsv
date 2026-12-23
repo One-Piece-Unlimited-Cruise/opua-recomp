@@ -80,7 +80,7 @@
 80170474	801A5EF0	GXSetChanMatColor: GXData+0xb0/0xb4 (801a5f30 lwz r7,0xb0(r3)).
 8017054C	801A5FC8	GXSetNumChans: genMode 0x254 bits 4-6, dirty|=0x1000004 (801a5fcc/801a5fd4).
 80170938	unbound	GXInitTexObj switch head (MKW jump-table piece): OPUA's bctr is mid-function at 801a63b4 inside GXInitTexObj 801a6274 (already bound) and is not a function start in projects/opua/MAP.txt.
-8017093C	801A63B8	GXInitTexObj case 0/8 piece (I4/C4: loadFmt 1, tile 3x3; 801a63b8 li r0,0x1 / 801a63c0 stb r0,0x1e(r31)): jump table 8038bb90 entries 0 and 8; 801a63b8 is a function start in MAP. Unreachable while GXInitTexObj 801a6274 is overridden.
+8017093C	unbound	GXInitTexObj case 0/8 piece (I4/C4: loadFmt 1, tile 3x3; 801a63b8 li r0,0x1 / 801a63c0 stb r0,0x1e(r31)): jump table 8038bb90 entries 0 and 8; a switch case label (801A63B8), not a function. Unreachable while GXInitTexObj 801a6274 is overridden.
 80170950	unbound	GXInitTexObj case 1 piece: OPUA counterpart 801a63cc (cases 1,2,9) is mid-function code, not a MAP start; GXInitTexObj 801a6274 is bound.
 80170964	unbound	GXInitTexObj case 3 piece: OPUA counterpart 801a63e0 (cases 3,4,5,10) is not a MAP start; parent 801a6274 bound.
 80170978	unbound	GXInitTexObj case 6 piece: OPUA counterpart 801a63f4 (RGBA8) is not a MAP start; parent 801a6274 bound.
@@ -227,7 +227,7 @@
 801B90F4	80197784	VISetPreRetraceCallback: returns old -0x6378(r13) and stores the new one inside OSDisable/RestoreInterrupts (8019779c lwz r31 / 801977a4 stw r30).
 801B9138	801977C8	VISetPostRetraceCallback: -0x637c(r13) (801977e0 lwz r31 / 801977e8 stw r30).
 801B94A4	80197B24	VIInit: guarded by IsInitialized at 80197b38; installs __VIRetraceHandler 80196f74 (80197f50 addi r4,r4,0x6f74 / 80197f74 bl __OSSetInterruptHandler 801898fc, irq 0x18) and the shutdown info 803877f8 (80197f88 bl OSRegisterShutdownFunction 8018adf0).
-801B9934	80197FB4	VIInit TV-mode switch piece "r28 = 0" (modes 0,3,6,7): 80197fb4 li r28,0x0 after bctr 80197fb0; a function start in MAP. Unreachable while VIInit 80197b24 is overridden.
+801B9934	unbound	VIInit TV-mode switch piece "r28 = 0" (modes 0,3,6,7): 80197fb4 li r28,0x0 after bctr 80197fb0; a switch case label (80197FB4), not a function. Unreachable while VIInit 80197b24 is overridden.
 801B993C	unbound	VIInit switch piece "r28 = 1": OPUA counterpart 80197fbc li r28,0x1 is not a function start in projects/opua/MAP.txt; parent VIInit 80197b24 bound.
 801B9944	unbound	VIInit switch piece "r28 = mode": OPUA counterpart 80197fc4 or r28,r5,r5 is not a MAP start; parent VIInit 80197b24 bound.
 801BAB24	unbound	VIGetNextFrameBuffer: dead-stripped; VISetNextFrameBuffer 80199104 runs to 8019916c and VISetBlack starts at 80199170.
