@@ -90,7 +90,7 @@ std::string CurrentNandDataDir();
 std::string CurrentNandWorkingDir();
 // A function, not an `inline const` variable: another file's startup initializer that copied such a variable read 0 (the
 // linker keeps one initializer of an inline variable, and it ran later), so relative NAND paths resolved wrongly.
-inline uint32_t OpuaNandCurrentDirAddress() noexcept { return MKW_GADDR(803AA1E0); }  /*uc2:805C4A60*/
+inline uint32_t OpuaNandCurrentDirAddress() noexcept { return MKW_GADDR(803AA1E0 /*opua*/); }  /*uc2:805C4A60*/
 const std::filesystem::path& GetNandBasePath();
 std::filesystem::path TranslateNandPath(const char* wiiPath);
 

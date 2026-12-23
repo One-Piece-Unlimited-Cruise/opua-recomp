@@ -84,6 +84,7 @@ for (const f of files.sort()) {
     }
     const ne = !mk && !starts.has(addr) ? nativeEntries.get(addr) : undefined;
     if (ne) { ne.used = true; const p = nativeProblem(addr, ne); if (p) problems.push(p); }
+    else if (releaseEvidence && nativeEntries.has(addr)) nativeEntries.get(addr).used = true;  // a merged thunk of RIPEAF that is a MAP entry of its own here
     else if (!starts.has(addr)) problems.push('not a function start in MAP.txt');
     const ov = mk && overrides.get(mk);
     const want = mk ? norm(mkw.get(mk) ?? '') : '';
