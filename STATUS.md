@@ -3,6 +3,10 @@
 The hand-off between sessions. Read this first; update it last. One iteration of the loop is described in
 [LOOP.md](LOOP.md). Measured numbers live in the metrics block below (rewritten by `node programs/Recomp/tools/status.mjs`).
 
+**Release 1.3.0 (2026-12-23, tag `v1.3.0`).** Remappable controls for the keyboard, the mouse and every gamepad, with button pictures
+that follow the bindings ("Controls can be changed" under Known facts and decisions); shader compiling no longer freezes the game,
+working volume sliders and Direct3D 11 (next entry); shared DVD, thread and tool fixes (the two entries after it).
+
 **Ported from the One Piece Grand Adventure recompilation (2026-12-23).**
 - Shaders: Dawn's cache is written by one thread of its own, warmup runs on low-priority threads, and a built-in list of 494 shader
   setups (`runtime/src/initial_pipelines.bin`) is compiled from the first start on. Extend it with played caches:
@@ -20,7 +24,6 @@ The hand-off between sessions. Read this first; update it last. One iteration of
 - Uninstall keeps the settings and the NAND when they lie inside the install folder.
 - New here: files the game writes to the NAND's `/tmp` are not forced onto the disk until `NANDMove` takes them out of it, and
   `tools/release-port.mjs` reads `address_overrides.tsv` with Windows line endings (it silently ignored every row).
-- Not ported yet: OPGA's controls page, button icons and controller files.
 
 **SDK behaviour checked against this game's code (2026-12-23).** `OSCreateThread` fills the FP registers of a new thread with -1
 (0x100 bytes each, both releases), not 0. Not needed here: async safe-open flag 5 (this SDK stores only 3 / 4), a TV format seed
